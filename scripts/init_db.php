@@ -25,12 +25,13 @@ if ($adminUsername !== '' && $adminPassword !== '') {
 
     if (!$stmt->fetch()) {
         $insert = $pdo->prepare(
-            'INSERT INTO dashboard_users (username, password_hash)
-             VALUES (:username, :password_hash)'
+            'INSERT INTO dashboard_users (username, password_hash, role)
+             VALUES (:username, :password_hash, :role)'
         );
         $insert->execute([
             ':username' => $adminUsername,
             ':password_hash' => password_hash($adminPassword, PASSWORD_DEFAULT),
+            ':role' => 'admin',
         ]);
     }
 }

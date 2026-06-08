@@ -3,6 +3,7 @@ require_once __DIR__ . '/auth.php';
 
 $authUser = requireLogin(false);
 logAccess('dashboard_view', [], $authUser);
+$isAdmin = ($authUser['role'] ?? 'member') === 'admin';
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -24,7 +25,9 @@ logAccess('dashboard_view', [], $authUser);
         }
         .status-dot.connected { background: #198754; }
         .status-dot.failed { background: #dc3545; }
-        .settings-panel {
+        .settings-panel,
+        .users-panel,
+        .access-logs-panel {
             display: none;
             position: fixed;
             inset: 0;
@@ -34,7 +37,11 @@ logAccess('dashboard_view', [], $authUser);
             padding: 32px 16px;
         }
         .settings-panel.open { display: block; }
-        .settings-dialog {
+        .users-panel.open { display: block; }
+        .access-logs-panel.open { display: block; }
+        .settings-dialog,
+        .users-dialog,
+        .access-logs-dialog {
             max-width: 980px;
             margin: 0 auto;
             background: #fff;
@@ -54,6 +61,10 @@ logAccess('dashboard_view', [], $authUser);
                 <option value="">Loading MikroTik...</option>
             </select>
             <button id="settingsButton" type="button" class="btn btn-sm btn-outline-dark">Settings</button>
+            <?php if ($isAdmin): ?>
+                <button id="usersButton" type="button" class="btn btn-sm btn-outline-dark">Users</button>
+                <button id="accessLogsButton" type="button" class="btn btn-sm btn-outline-dark">Access Log</button>
+            <?php endif; ?>
             <a href="logout.php" class="btn btn-sm btn-outline-danger">Logout</a>
         </div>
     </div>
@@ -202,9 +213,85 @@ logAccess('dashboard_view', [], $authUser);
                     </tbody>
                 </table>
             </div>
+        </div>
+    </div>
+</div>
 
-            <div class="d-flex justify-content-between align-items-center mt-4 mb-2">
-                <h6 class="mb-0">Access Logs</h6>
+<?php if ($isAdmin): ?>
+<div id="usersPanel" class="users-panel" aria-hidden="true">
+    <div class="users-dialog">
+        <div class="d-flex justify-content-between align-items-center border-bottom px-4 py-3">
+            <h5 class="mb-0">Users Management</h5>
+            <button id="closeUsersButton" type="button" class="btn btn-sm btn-outline-secondary">Close</button>
+        </div>
+        <div class="p-4">
+            <div id="usersMessage" class="alert d-none" role="status"></div>
+
+            <form id="userForm" class="row g-3 mb-4">
+                <input type="hidden" id="userId">
+                <div class="col-md-4">
+                    <label for="userUsername" class="form-label">Username</label>
+                    <input id="userUsername" class="form-control" required placeholder="ex: admin-monitoring">
+                </div>
+                <div class="col-md-4">
+                    <label for="userPassword" class="form-label">Password</label>
+                    <div class="input-group">
+                        <input id="userPassword" type="password" class="form-control" placeholder="ex: kosongkan saat edit jika tidak diganti">
+                        <button id="toggleUserPasswordButton" class="btn btn-outline-secondary" type="button" aria-label="Show password">Show</button>
+                    </div>
+                </div>
+                <div class="col-md-2">
+                    <label for="userRole" class="form-label">Role</label>
+                    <select id="userRole" class="form-select">
+                        <option value="member">Member</option>
+                        <option value="admin">Admin</option>
+                    </select>
+                </div>
+                <div class="col-md-2 d-flex align-items-end">
+                    <div class="form-check">
+                        <input id="userActive" class="form-check-input" type="checkbox" checked>
+                        <label for="userActive" class="form-check-label">Active</label>
+                    </div>
+                </div>
+                <div class="col-md-12 col-lg-2 d-flex align-items-end">
+                    <button id="saveUserButton" type="submit" class="btn btn-primary w-100">Save</button>
+                </div>
+                <div class="col-12">
+                    <button id="resetUserFormButton" type="button" class="btn btn-sm btn-outline-secondary">New User</button>
+                </div>
+            </form>
+
+            <div class="table-responsive">
+                <table class="table table-sm align-middle">
+                    <thead>
+                        <tr>
+                            <th>Username</th>
+                            <th>Role</th>
+                            <th>Status</th>
+                            <th>Last Login</th>
+                            <th>Created</th>
+                            <th class="text-end">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="usersRows">
+                        <tr><td colspan="6" class="text-center text-muted py-4">Loading users...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
+
+<?php if ($isAdmin): ?>
+<div id="accessLogsPanel" class="access-logs-panel" aria-hidden="true">
+    <div class="access-logs-dialog">
+        <div class="d-flex justify-content-between align-items-center border-bottom px-4 py-3">
+            <h5 class="mb-0">Access Log</h5>
+            <button id="closeAccessLogsButton" type="button" class="btn btn-sm btn-outline-secondary">Close</button>
+        </div>
+        <div class="p-4">
+            <div class="d-flex justify-content-end mb-3">
                 <button id="refreshLogsButton" type="button" class="btn btn-sm btn-outline-secondary">Refresh Logs</button>
             </div>
             <div class="table-responsive">
@@ -227,8 +314,11 @@ logAccess('dashboard_view', [], $authUser);
         </div>
     </div>
 </div>
+<?php endif; ?>
 
 <script>
+const currentUserRole = <?= json_encode($authUser['role'] ?? 'member') ?>;
+const canManageUsers = currentUserRole === 'admin';
 const statusBox = document.getElementById('connectionStatus');
 const statusDot = document.getElementById('statusDot');
 const statusText = document.getElementById('statusText');
@@ -248,6 +338,18 @@ const settingsPanel = document.getElementById('settingsPanel');
 const settingsButton = document.getElementById('settingsButton');
 const closeSettingsButton = document.getElementById('closeSettingsButton');
 const settingsMessage = document.getElementById('settingsMessage');
+const usersPanel = document.getElementById('usersPanel');
+const usersButton = document.getElementById('usersButton');
+const closeUsersButton = document.getElementById('closeUsersButton');
+const accessLogsPanel = document.getElementById('accessLogsPanel');
+const accessLogsButton = document.getElementById('accessLogsButton');
+const closeAccessLogsButton = document.getElementById('closeAccessLogsButton');
+const usersMessage = document.getElementById('usersMessage');
+const userForm = document.getElementById('userForm');
+const usersRows = document.getElementById('usersRows');
+const resetUserFormButton = document.getElementById('resetUserFormButton');
+const userPassword = document.getElementById('userPassword');
+const toggleUserPasswordButton = document.getElementById('toggleUserPasswordButton');
 const instanceForm = document.getElementById('instanceForm');
 const instancesRows = document.getElementById('instancesRows');
 const resetFormButton = document.getElementById('resetFormButton');
@@ -257,6 +359,7 @@ const instancePassword = document.getElementById('instancePassword');
 const toggleInstancePasswordButton = document.getElementById('toggleInstancePasswordButton');
 
 let instances = [];
+let dashboardUsers = [];
 let currentPage = 1;
 let latestMeta = {
     total_active: 0,
@@ -289,6 +392,18 @@ function setSettingsMessage(type, message) {
 function clearSettingsMessage() {
     settingsMessage.className = 'alert d-none';
     settingsMessage.textContent = '';
+}
+
+function setUsersMessage(type, message) {
+    if (!usersMessage) return;
+    usersMessage.className = `alert alert-${type}`;
+    usersMessage.textContent = message;
+}
+
+function clearUsersMessage() {
+    if (!usersMessage) return;
+    usersMessage.className = 'alert d-none';
+    usersMessage.textContent = '';
 }
 
 function renderRows(clients, page, perPage) {
@@ -386,6 +501,29 @@ function renderAccessLogs(rows) {
     `).join('');
 }
 
+function renderUsersTable() {
+    if (!usersRows) return;
+
+    if (!dashboardUsers.length) {
+        usersRows.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-4">Belum ada user.</td></tr>';
+        return;
+    }
+
+    usersRows.innerHTML = dashboardUsers.map((user) => `
+        <tr>
+            <td><strong>${escapeHtml(user.username)}</strong></td>
+            <td><span class="badge text-bg-${user.role === 'admin' ? 'primary' : 'secondary'}">${escapeHtml(user.role)}</span></td>
+            <td><span class="badge text-bg-${user.is_active ? 'success' : 'secondary'}">${user.is_active ? 'Active' : 'Inactive'}</span></td>
+            <td>${escapeHtml(user.last_login_at || '-')}</td>
+            <td>${escapeHtml(user.created_at || '-')}</td>
+            <td class="text-end">
+                <button type="button" class="btn btn-sm btn-outline-primary" data-user-action="edit" data-id="${user.id}">Edit</button>
+                <button type="button" class="btn btn-sm btn-outline-danger" data-user-action="delete" data-id="${user.id}">Delete</button>
+            </td>
+        </tr>
+    `).join('');
+}
+
 async function apiFetch(url, options = {}) {
     const response = await fetch(url, {
         headers: { 'Content-Type': 'application/json' },
@@ -394,7 +532,10 @@ async function apiFetch(url, options = {}) {
     });
     const data = await response.json();
     if (!response.ok) {
-        throw new Error(data.message || 'Request gagal');
+        const details = data.errors
+            ? Object.entries(data.errors).map(([field, message]) => `${field}: ${message}`).join(', ')
+            : '';
+        throw new Error(details ? `${data.message || 'Request gagal'} - ${details}` : (data.message || 'Request gagal'));
     }
     return data;
 }
@@ -414,11 +555,26 @@ async function loadInstances() {
 }
 
 async function loadAccessLogs() {
+    if (!canManageUsers || !accessLogRows) return;
+
     try {
         const data = await apiFetch('api.php?resource=access_logs');
         renderAccessLogs(data.data || []);
     } catch (error) {
         accessLogRows.innerHTML = `<tr><td colspan="6" class="text-danger py-4">${escapeHtml(error.message)}</td></tr>`;
+    }
+}
+
+async function loadDashboardUsers() {
+    if (!canManageUsers || !usersRows) return;
+
+    try {
+        const data = await apiFetch('api.php?resource=dashboard_users');
+        dashboardUsers = data.data || [];
+        renderUsersTable();
+    } catch (error) {
+        dashboardUsers = [];
+        usersRows.innerHTML = `<tr><td colspan="5" class="text-danger py-4">${escapeHtml(error.message)}</td></tr>`;
     }
 }
 
@@ -511,25 +667,97 @@ function formPayload() {
     };
 }
 
+function resetUserForm() {
+    if (!userForm) return;
+
+    document.getElementById('userId').value = '';
+    document.getElementById('userUsername').value = '';
+    document.getElementById('userPassword').value = '';
+    document.getElementById('userRole').value = 'member';
+    document.getElementById('userActive').checked = true;
+    clearUsersMessage();
+}
+
+function fillUserForm(user) {
+    if (!userForm) return;
+
+    document.getElementById('userId').value = user.id;
+    document.getElementById('userUsername').value = user.username;
+    document.getElementById('userPassword').value = '';
+    document.getElementById('userRole').value = user.role;
+    document.getElementById('userActive').checked = user.is_active;
+}
+
+function userFormPayload() {
+    return {
+        username: document.getElementById('userUsername').value,
+        password: document.getElementById('userPassword').value,
+        role: document.getElementById('userRole').value,
+        is_active: document.getElementById('userActive').checked,
+    };
+}
+
 settingsButton.addEventListener('click', () => {
     settingsPanel.classList.add('open');
     settingsPanel.setAttribute('aria-hidden', 'false');
-    loadAccessLogs();
 });
+
+if (usersButton) {
+    usersButton.addEventListener('click', () => {
+        usersPanel.classList.add('open');
+        usersPanel.setAttribute('aria-hidden', 'false');
+        loadDashboardUsers();
+    });
+}
+
+if (accessLogsButton) {
+    accessLogsButton.addEventListener('click', () => {
+        accessLogsPanel.classList.add('open');
+        accessLogsPanel.setAttribute('aria-hidden', 'false');
+        loadAccessLogs();
+    });
+}
 
 closeSettingsButton.addEventListener('click', () => {
     settingsPanel.classList.remove('open');
     settingsPanel.setAttribute('aria-hidden', 'true');
 });
 
+if (closeUsersButton) {
+    closeUsersButton.addEventListener('click', () => {
+        usersPanel.classList.remove('open');
+        usersPanel.setAttribute('aria-hidden', 'true');
+    });
+}
+
+if (closeAccessLogsButton) {
+    closeAccessLogsButton.addEventListener('click', () => {
+        accessLogsPanel.classList.remove('open');
+        accessLogsPanel.setAttribute('aria-hidden', 'true');
+    });
+}
+
 resetFormButton.addEventListener('click', resetForm);
-refreshLogsButton.addEventListener('click', loadAccessLogs);
+if (resetUserFormButton) {
+    resetUserFormButton.addEventListener('click', resetUserForm);
+}
+if (refreshLogsButton) {
+    refreshLogsButton.addEventListener('click', loadAccessLogs);
+}
 toggleInstancePasswordButton.addEventListener('click', () => {
     const isHidden = instancePassword.type === 'password';
     instancePassword.type = isHidden ? 'text' : 'password';
     toggleInstancePasswordButton.textContent = isHidden ? 'Hide' : 'Show';
     toggleInstancePasswordButton.setAttribute('aria-label', isHidden ? 'Hide password' : 'Show password');
 });
+if (toggleUserPasswordButton) {
+    toggleUserPasswordButton.addEventListener('click', () => {
+        const isHidden = userPassword.type === 'password';
+        userPassword.type = isHidden ? 'text' : 'password';
+        toggleUserPasswordButton.textContent = isHidden ? 'Hide' : 'Show';
+        toggleUserPasswordButton.setAttribute('aria-label', isHidden ? 'Hide password' : 'Show password');
+    });
+}
 refreshButton.addEventListener('click', () => loadPppoeData(true));
 instanceSelect.addEventListener('change', () => {
     currentPage = 1;
@@ -581,6 +809,25 @@ instanceForm.addEventListener('submit', async (event) => {
     }
 });
 
+if (userForm) {
+    userForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const id = document.getElementById('userId').value;
+        const method = id ? 'PUT' : 'POST';
+        const url = id ? `api.php?resource=dashboard_users&id=${encodeURIComponent(id)}` : 'api.php?resource=dashboard_users';
+
+        try {
+            await apiFetch(url, { method, body: JSON.stringify(userFormPayload()) });
+            setUsersMessage('success', 'User tersimpan.');
+            resetUserForm();
+            await loadDashboardUsers();
+            await loadAccessLogs();
+        } catch (error) {
+            setUsersMessage('danger', error.message);
+        }
+    });
+}
+
 instancesRows.addEventListener('click', async (event) => {
     const button = event.target.closest('button[data-action]');
     if (!button) return;
@@ -619,6 +866,35 @@ instancesRows.addEventListener('click', async (event) => {
         setSettingsMessage('danger', error.message);
     }
 });
+
+if (usersRows) {
+    usersRows.addEventListener('click', async (event) => {
+        const button = event.target.closest('button[data-user-action]');
+        if (!button) return;
+
+        const action = button.dataset.userAction;
+        const id = button.dataset.id;
+        const user = dashboardUsers.find((row) => String(row.id) === String(id));
+        if (!user) return;
+
+        try {
+            if (action === 'edit') {
+                fillUserForm(user);
+                return;
+            }
+
+            if (action === 'delete') {
+                await apiFetch(`api.php?resource=dashboard_users&id=${encodeURIComponent(id)}`, { method: 'DELETE' });
+                setUsersMessage('success', 'User dihapus.');
+            }
+
+            await loadDashboardUsers();
+            await loadAccessLogs();
+        } catch (error) {
+            setUsersMessage('danger', error.message);
+        }
+    });
+}
 
 (async function init() {
     await loadInstances();

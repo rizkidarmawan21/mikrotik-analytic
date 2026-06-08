@@ -2,13 +2,21 @@
 
 require_once __DIR__ . '/database.php';
 
+function sessionLifetimeSeconds() {
+    $lifetime = (int) envValue('DASHBOARD_SESSION_LIFETIME_SECONDS', 259200);
+    return max(0, $lifetime);
+}
+
 function startSecureSession() {
     if (session_status() === PHP_SESSION_ACTIVE) {
         return;
     }
 
+    $lifetime = sessionLifetimeSeconds();
+    ini_set('session.gc_maxlifetime', (string) $lifetime);
+
     session_set_cookie_params([
-        'lifetime' => 0,
+        'lifetime' => $lifetime,
         'path' => '/',
         'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
         'httponly' => true,
@@ -26,6 +34,7 @@ function currentUser() {
     return [
         'id' => (int) $_SESSION['user_id'],
         'username' => $_SESSION['username'] ?? '',
+        'role' => $_SESSION['role'] ?? 'member',
     ];
 }
 
@@ -80,11 +89,31 @@ function requireLogin($json = false) {
     exit;
 }
 
+function requireAdmin($user, $json = true) {
+    if (($user['role'] ?? 'member') === 'admin') {
+        return;
+    }
+
+    logAccess('forbidden', ['json' => $json, 'required_role' => 'admin'], $user);
+
+    if ($json) {
+        http_response_code(403);
+        header('Content-Type: application/json');
+        echo json_encode(['message' => 'Forbidden']);
+        exit;
+    }
+
+    http_response_code(403);
+    echo 'Forbidden';
+    exit;
+}
+
 function loginUser($user) {
     startSecureSession();
     session_regenerate_id(true);
     $_SESSION['user_id'] = (int) $user['id'];
     $_SESSION['username'] = $user['username'];
+    $_SESSION['role'] = $user['role'] ?? 'member';
 }
 
 function logoutUser() {

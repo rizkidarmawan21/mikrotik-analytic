@@ -83,6 +83,49 @@ function publicAccessLog($row) {
     ];
 }
 
+function userPayload($data) {
+    return [
+        'username' => trim($data['username'] ?? ''),
+        'password' => (string) ($data['password'] ?? ''),
+        'role' => trim($data['role'] ?? 'member'),
+        'is_active' => boolValue($data['is_active'] ?? true),
+    ];
+}
+
+function validateUserPayload($user, $isUpdate = false) {
+    $errors = [];
+
+    if ($user['username'] === '') {
+        $errors['username'] = 'Required';
+    }
+
+    if (!$isUpdate && $user['password'] === '') {
+        $errors['password'] = 'Required';
+    }
+
+    if ($user['password'] !== '' && strlen($user['password']) < 8) {
+        $errors['password'] = 'Minimal 8 karakter';
+    }
+
+    if (!in_array($user['role'], ['admin', 'member'], true)) {
+        $errors['role'] = 'Role tidak valid';
+    }
+
+    return $errors;
+}
+
+function publicDashboardUser($row) {
+    return [
+        'id' => (int) $row['id'],
+        'username' => $row['username'],
+        'role' => $row['role'],
+        'is_active' => (bool) $row['is_active'],
+        'last_login_at' => $row['last_login_at'],
+        'created_at' => $row['created_at'],
+        'updated_at' => $row['updated_at'],
+    ];
+}
+
 function getInstance($pdo, $id = null) {
     if ($id) {
         $stmt = $pdo->prepare('SELECT * FROM mikrotik_instances WHERE id = :id');
@@ -245,6 +288,8 @@ try {
     }
 
     if ($resource === 'access_logs') {
+        requireAdmin($authUser, true);
+
         if ($method !== 'GET') {
             jsonResponse(['message' => 'Method tidak didukung'], 405);
         }
@@ -256,6 +301,119 @@ try {
              LIMIT 100'
         );
         jsonResponse(['data' => array_map('publicAccessLog', $stmt->fetchAll())]);
+    }
+
+    if ($resource === 'dashboard_users') {
+        requireAdmin($authUser, true);
+
+        if ($method === 'GET') {
+            $rows = $pdo->query(
+                'SELECT id, username, role, is_active, last_login_at, created_at, updated_at
+                 FROM dashboard_users
+                 ORDER BY id ASC'
+            )->fetchAll();
+            jsonResponse(['data' => array_map('publicDashboardUser', $rows)]);
+        }
+
+        if ($method === 'POST') {
+            $payload = userPayload(requestJson());
+            $errors = validateUserPayload($payload);
+            if ($errors) {
+                jsonResponse(['message' => 'Validasi gagal', 'errors' => $errors], 422);
+            }
+
+            try {
+                $stmt = $pdo->prepare(
+                    'INSERT INTO dashboard_users (username, password_hash, role, is_active)
+                     VALUES (:username, :password_hash, :role, :is_active)
+                     RETURNING id, username, role, is_active, last_login_at, created_at, updated_at'
+                );
+                $stmt->execute([
+                    ':username' => $payload['username'],
+                    ':password_hash' => password_hash($payload['password'], PASSWORD_DEFAULT),
+                    ':role' => $payload['role'],
+                    ':is_active' => $payload['is_active'] ? 'true' : 'false',
+                ]);
+            } catch (PDOException $error) {
+                if ($error->getCode() === '23505') {
+                    jsonResponse(['message' => 'Username sudah dipakai'], 409);
+                }
+                throw $error;
+            }
+
+            $row = $stmt->fetch();
+            logAccess('dashboard_user_created', ['target_user_id' => $row['id'], 'target_username' => $row['username']], $authUser);
+            jsonResponse(['data' => publicDashboardUser($row)], 201);
+        }
+
+        if ($method === 'PUT') {
+            $id = (int) ($_GET['id'] ?? 0);
+            $stmt = $pdo->prepare('SELECT * FROM dashboard_users WHERE id = :id');
+            $stmt->execute([':id' => $id]);
+            $existing = $stmt->fetch();
+            if (!$existing) {
+                jsonResponse(['message' => 'User tidak ditemukan'], 404);
+            }
+
+            $payload = userPayload(requestJson());
+            if ($id === (int) $authUser['id'] && !$payload['is_active']) {
+                jsonResponse(['message' => 'Tidak bisa nonaktifkan user yang sedang login'], 422);
+            }
+            if ($id === (int) $authUser['id'] && $payload['role'] !== 'admin') {
+                jsonResponse(['message' => 'Tidak bisa turunkan role user yang sedang login'], 422);
+            }
+
+            $errors = validateUserPayload($payload, true);
+            if ($errors) {
+                jsonResponse(['message' => 'Validasi gagal', 'errors' => $errors], 422);
+            }
+
+            $passwordHash = $existing['password_hash'];
+            if ($payload['password'] !== '') {
+                $passwordHash = password_hash($payload['password'], PASSWORD_DEFAULT);
+            }
+
+            try {
+                $stmt = $pdo->prepare(
+                    'UPDATE dashboard_users
+                     SET username = :username, password_hash = :password_hash, role = :role, is_active = :is_active, updated_at = NOW()
+                     WHERE id = :id
+                     RETURNING id, username, role, is_active, last_login_at, created_at, updated_at'
+                );
+                $stmt->execute([
+                    ':id' => $id,
+                    ':username' => $payload['username'],
+                    ':password_hash' => $passwordHash,
+                    ':role' => $payload['role'],
+                    ':is_active' => $payload['is_active'] ? 'true' : 'false',
+                ]);
+            } catch (PDOException $error) {
+                if ($error->getCode() === '23505') {
+                    jsonResponse(['message' => 'Username sudah dipakai'], 409);
+                }
+                throw $error;
+            }
+
+            $row = $stmt->fetch();
+            if ($id === (int) $authUser['id']) {
+                $_SESSION['username'] = $row['username'];
+                $_SESSION['role'] = $row['role'];
+            }
+            logAccess('dashboard_user_updated', ['target_user_id' => $row['id'], 'target_username' => $row['username']], $authUser);
+            jsonResponse(['data' => publicDashboardUser($row)]);
+        }
+
+        if ($method === 'DELETE') {
+            $id = (int) ($_GET['id'] ?? 0);
+            if ($id === (int) $authUser['id']) {
+                jsonResponse(['message' => 'Tidak bisa hapus user yang sedang login'], 422);
+            }
+
+            $stmt = $pdo->prepare('DELETE FROM dashboard_users WHERE id = :id');
+            $stmt->execute([':id' => $id]);
+            logAccess('dashboard_user_deleted', ['target_user_id' => $id], $authUser);
+            jsonResponse(['message' => 'User dihapus']);
+        }
     }
 
     if ($resource === 'set_default') {
