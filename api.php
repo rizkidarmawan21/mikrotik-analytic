@@ -511,6 +511,60 @@ try {
         jsonResponse($result);
     }
 
+    if ($resource === 'charts') {
+        $id = isset($_GET['instance_id']) ? (int) $_GET['instance_id'] : null;
+        $instance = getInstance($pdo, $id);
+        if (!$instance) {
+            jsonResponse([
+                'connected' => false,
+                'message' => 'Tambahkan config MikroTik dulu.',
+                'sampled_at' => date('c'),
+                'health' => [
+                    'cpu_load' => 0,
+                    'memory_used_percent' => 0,
+                    'disk_used_percent' => 0,
+                ],
+                'pppoe_status' => [
+                    'online' => 0,
+                    'offline' => 0,
+                    'total' => 0,
+                ],
+                'interfaces' => [],
+            ]);
+        }
+
+        $force = boolValue($_GET['force'] ?? false);
+        $cacheTtl = 5;
+        $cacheKey = 'charts:' . $instance['id'];
+        $minRefreshSeconds = 5;
+
+        if ($force) {
+            $recent = cacheGetRecent($pdo, $cacheKey, $minRefreshSeconds);
+            if ($recent) {
+                $recent['cached'] = true;
+                $recent['rate_limited'] = true;
+                $recent['cache_ttl_seconds'] = $cacheTtl;
+                jsonResponse($recent);
+            }
+        }
+
+        if (!$force) {
+            $cached = cacheGet($pdo, $cacheKey);
+            if ($cached) {
+                $cached['cached'] = true;
+                $cached['cache_ttl_seconds'] = $cacheTtl;
+                jsonResponse($cached);
+            }
+        }
+
+        $result = MikrotikService::getCharts($instance);
+        $result['instance'] = publicInstance($instance);
+        $result['cached'] = false;
+        $result['cache_ttl_seconds'] = $cacheTtl;
+        cacheSet($pdo, $cacheKey, $result, $cacheTtl);
+        jsonResponse($result);
+    }
+
     if ($resource === 'pppoe') {
         $id = isset($_GET['instance_id']) ? (int) $_GET['instance_id'] : null;
         $instance = getInstance($pdo, $id);

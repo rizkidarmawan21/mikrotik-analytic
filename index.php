@@ -20,6 +20,7 @@ $isAdmin = ($authUser['role'] ?? 'member') === 'admin';
     <link rel="manifest" href="/manifest.json">
     <link rel="apple-touch-icon" href="/icons/icon-192.png">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
     <style>
         body { background-color: #f8f9fa; }
         .dashboard-stats .card { min-height: 118px; }
@@ -111,6 +112,33 @@ $isAdmin = ($authUser['role'] ?? 'member') === 'admin';
             font-size: 0.78rem;
         }
         .detail-table td { font-weight: 600; }
+        .chart-card canvas {
+            width: 100% !important;
+            height: 260px !important;
+        }
+        .donut-chart-wrap {
+            height: 260px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        .donut-chart-wrap canvas {
+            width: 260px !important;
+            height: 260px !important;
+        }
+        .health-chart-card .card-header {
+            background: #fff;
+            padding: 1.25rem 1.5rem 0;
+        }
+        .health-chart-card .card-body { padding: 1rem 1.5rem 1.25rem; }
+        .health-chart-card .chart-subtitle { color: #6c757d; }
+        .chart-empty {
+            min-height: 260px;
+            display: grid;
+            place-items: center;
+            color: #6c757d;
+            font-size: 0.875rem;
+        }
         @media (max-width: 767.98px) {
             .dashboard-stats { --bs-gutter-x: 0.75rem; --bs-gutter-y: 0.75rem; }
             .dashboard-stats > [class*="col-"] { width: 50%; flex: 0 0 auto; margin-bottom: 0 !important; }
@@ -175,6 +203,13 @@ $isAdmin = ($authUser['role'] ?? 'member') === 'admin';
             .detail-table th { width: 42%; }
             .detail-table th,
             .detail-table td { font-size: 0.78rem; }
+            .chart-card canvas { height: 220px !important; }
+            .donut-chart-wrap { height: 220px; }
+            .donut-chart-wrap canvas {
+                width: 220px !important;
+                height: 220px !important;
+            }
+            .chart-empty { min-height: 220px; }
             #connectionStatus {
                 padding: 0.5rem 0.65rem;
                 font-size: 0.76rem;
@@ -272,6 +307,47 @@ $isAdmin = ($authUser['role'] ?? 'member') === 'admin';
             <div class="card card-active shadow-sm p-3 h-100">
                 <div class="stat-label">User Aktif Terkoneksi</div>
                 <div class="stat-value text-success"><span id="totalActive">0</span> <span class="fs-6 text-muted">Online</span></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-3 mb-4">
+        <div class="col-lg-8">
+            <div class="card shadow-sm chart-card health-chart-card h-100">
+                <div class="card-header d-flex justify-content-between align-items-start gap-3">
+                    <div>
+                        <h6 class="mb-0">Health Trend</h6>
+                    </div>
+                    <span id="chartUpdatedAt" class="small chart-subtitle">Waiting data...</span>
+                </div>
+                <div class="card-body">
+                    <canvas id="healthTrendChart"></canvas>
+                    <div id="healthChartEmpty" class="chart-empty d-none">Chart library belum siap atau data belum tersedia.</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-4">
+            <div class="card shadow-sm chart-card h-100">
+                <div class="card-header bg-white">
+                    <h6 class="mb-0">PPPoE Status</h6>
+                </div>
+                <div class="card-body">
+                    <div class="donut-chart-wrap">
+                        <canvas id="pppoeStatusChart"></canvas>
+                    </div>
+                    <div id="pppoeChartEmpty" class="chart-empty d-none">Belum ada data PPPoE.</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-12">
+            <div class="card shadow-sm chart-card">
+                <div class="card-header bg-white">
+                    <h6 class="mb-0">Top Interface Traffic</h6>
+                </div>
+                <div class="card-body">
+                    <canvas id="interfaceTrafficChart"></canvas>
+                    <div id="interfaceChartEmpty" class="chart-empty d-none">Butuh dua sample untuk menghitung traffic Mbps.</div>
+                </div>
             </div>
         </div>
     </div>
@@ -553,6 +629,13 @@ const memoryTotal = document.getElementById('memoryTotal');
 const diskUsage = document.getElementById('diskUsage');
 const diskUsed = document.getElementById('diskUsed');
 const diskTotal = document.getElementById('diskTotal');
+const chartUpdatedAt = document.getElementById('chartUpdatedAt');
+const healthTrendCanvas = document.getElementById('healthTrendChart');
+const pppoeStatusCanvas = document.getElementById('pppoeStatusChart');
+const interfaceTrafficCanvas = document.getElementById('interfaceTrafficChart');
+const healthChartEmpty = document.getElementById('healthChartEmpty');
+const pppoeChartEmpty = document.getElementById('pppoeChartEmpty');
+const interfaceChartEmpty = document.getElementById('interfaceChartEmpty');
 const pppoeRows = document.getElementById('pppoeRows');
 const clientDetailPanel = document.getElementById('clientDetailPanel');
 const closeClientDetailButton = document.getElementById('closeClientDetailButton');
@@ -600,6 +683,12 @@ let currentClients = [];
 let deferredInstallPrompt = null;
 let overviewTimer = null;
 let pppoeTimer = null;
+let chartsTimer = null;
+let healthTrendChart = null;
+let pppoeStatusChart = null;
+let interfaceTrafficChart = null;
+let healthSamples = [];
+let previousInterfaceSample = null;
 let currentPage = 1;
 let latestMeta = {
     total_active: 0,
@@ -927,6 +1016,273 @@ async function loadOverview(forceRefresh = false) {
     }
 }
 
+function setChartEmpty(element, show) {
+    if (!element) return;
+    element.classList.toggle('d-none', !show);
+}
+
+function chartAvailable() {
+    return typeof Chart !== 'undefined';
+}
+
+function timeLabel(dateValue) {
+    const date = dateValue ? new Date(dateValue) : new Date();
+    return date.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+
+function updateHealthTrend(data) {
+    if (!chartAvailable()) {
+        setChartEmpty(healthChartEmpty, true);
+        return;
+    }
+
+    setChartEmpty(healthChartEmpty, false);
+    healthSamples.push({
+        label: timeLabel(data.sampled_at),
+        cpu: Number(data.health?.cpu_load || 0),
+        memory: Number(data.health?.memory_used_percent || 0),
+        disk: Number(data.health?.disk_used_percent || 0),
+    });
+    healthSamples = healthSamples.slice(-12);
+
+    const labels = healthSamples.map((item) => item.label);
+    const context = healthTrendCanvas.getContext('2d');
+    const cpuGradient = context.createLinearGradient(0, 0, 0, 260);
+    cpuGradient.addColorStop(0, 'rgba(37, 99, 235, 0.30)');
+    cpuGradient.addColorStop(1, 'rgba(37, 99, 235, 0.02)');
+    const datasets = [
+        {
+            label: 'CPU',
+            data: healthSamples.map((item) => item.cpu),
+            borderColor: '#2563eb',
+            backgroundColor: cpuGradient,
+            borderWidth: 3,
+            pointRadius: 0,
+            pointHoverRadius: 5,
+            pointHoverBackgroundColor: '#2563eb',
+            fill: true,
+            tension: 0.45,
+            cubicInterpolationMode: 'monotone',
+        },
+        {
+            label: 'RAM',
+            data: healthSamples.map((item) => item.memory),
+            borderColor: '#16a34a',
+            backgroundColor: 'rgba(22, 163, 74, 0.08)',
+            borderWidth: 2,
+            pointRadius: 0,
+            pointHoverRadius: 4,
+            fill: false,
+            tension: 0.45,
+            cubicInterpolationMode: 'monotone',
+        },
+        {
+            label: 'Disk',
+            data: healthSamples.map((item) => item.disk),
+            borderColor: '#f59e0b',
+            backgroundColor: 'rgba(245, 158, 11, 0.08)',
+            borderWidth: 2,
+            pointRadius: 0,
+            pointHoverRadius: 4,
+            fill: false,
+            tension: 0.45,
+            cubicInterpolationMode: 'monotone',
+        },
+    ];
+
+    if (!healthTrendChart) {
+        healthTrendChart = new Chart(healthTrendCanvas, {
+            type: 'line',
+            data: { labels, datasets },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                interaction: { mode: 'index', intersect: false },
+                scales: {
+                    x: {
+                        grid: { display: false },
+                        ticks: { color: '#6c757d', maxRotation: 0, autoSkip: true },
+                    },
+                    y: {
+                        min: 0,
+                        max: 100,
+                        grid: { color: 'rgba(108, 117, 125, 0.18)' },
+                        ticks: { color: '#6c757d', callback: (value) => `${value}%` },
+                    },
+                },
+                plugins: {
+                    legend: {
+                        position: 'bottom',
+                        labels: { usePointStyle: true, boxWidth: 8, color: '#212529' },
+                    },
+                    tooltip: {
+                        backgroundColor: '#111827',
+                        titleColor: '#fff',
+                        bodyColor: '#fff',
+                        borderColor: 'rgba(255,255,255,0.14)',
+                        borderWidth: 1,
+                        padding: 12,
+                        displayColors: false,
+                        callbacks: {
+                            label: (context) => `${context.dataset.label}: ${Number(context.parsed.y || 0).toFixed(2)}%`,
+                        },
+                    },
+                },
+            },
+        });
+        return;
+    }
+
+    healthTrendChart.data.labels = labels;
+    healthTrendChart.data.datasets.forEach((dataset, index) => {
+        dataset.data = datasets[index].data;
+    });
+    healthTrendChart.update('none');
+}
+
+function updatePppoeStatusChart(data) {
+    if (!chartAvailable()) {
+        setChartEmpty(pppoeChartEmpty, true);
+        return;
+    }
+
+    const online = Number(data.pppoe_status?.online || 0);
+    const offline = Number(data.pppoe_status?.offline || 0);
+    setChartEmpty(pppoeChartEmpty, online + offline === 0);
+
+    const chartData = [online, offline];
+    if (!pppoeStatusChart) {
+        pppoeStatusChart = new Chart(pppoeStatusCanvas, {
+            type: 'doughnut',
+            data: {
+                labels: ['Online', 'Offline'],
+                datasets: [{ data: chartData, backgroundColor: ['#198754', '#6c757d'], borderWidth: 0 }],
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: true,
+                aspectRatio: 1,
+                cutout: '68%',
+                plugins: { legend: { position: 'bottom' } },
+            },
+        });
+        return;
+    }
+
+    pppoeStatusChart.data.datasets[0].data = chartData;
+    pppoeStatusChart.update('none');
+}
+
+function interfaceRateRows(data) {
+    const sampledAt = new Date(data.sampled_at).getTime();
+    const current = {
+        sampledAt,
+        rows: Object.fromEntries((data.interfaces || []).map((item) => [item.id || item.name, item])),
+    };
+
+    if (!previousInterfaceSample) {
+        previousInterfaceSample = current;
+        return [];
+    }
+
+    const elapsedSeconds = Math.max(1, (current.sampledAt - previousInterfaceSample.sampledAt) / 1000);
+    const rows = (data.interfaces || []).map((item) => {
+        const key = item.id || item.name;
+        const previous = previousInterfaceSample.rows[key];
+        if (!previous) return null;
+
+        const rxMbps = Math.max(0, ((Number(item.rx_bytes || 0) - Number(previous.rx_bytes || 0)) * 8) / elapsedSeconds / 1000000);
+        const txMbps = Math.max(0, ((Number(item.tx_bytes || 0) - Number(previous.tx_bytes || 0)) * 8) / elapsedSeconds / 1000000);
+
+        return {
+            name: item.name,
+            rx_mbps: Number(rxMbps.toFixed(2)),
+            tx_mbps: Number(txMbps.toFixed(2)),
+            total_mbps: rxMbps + txMbps,
+        };
+    }).filter(Boolean);
+
+    previousInterfaceSample = current;
+    return rows.sort((a, b) => b.total_mbps - a.total_mbps).slice(0, 8);
+}
+
+function updateInterfaceTrafficChart(data) {
+    if (!chartAvailable()) {
+        setChartEmpty(interfaceChartEmpty, true);
+        return;
+    }
+
+    const rows = interfaceRateRows(data);
+    setChartEmpty(interfaceChartEmpty, rows.length === 0);
+    if (!rows.length) return;
+
+    const labels = rows.map((item) => item.name);
+    const rxData = rows.map((item) => item.rx_mbps);
+    const txData = rows.map((item) => item.tx_mbps);
+
+    if (!interfaceTrafficChart) {
+        interfaceTrafficChart = new Chart(interfaceTrafficCanvas, {
+            type: 'bar',
+            data: {
+                labels,
+                datasets: [
+                    { label: 'RX Mbps', data: rxData, backgroundColor: '#0d6efd' },
+                    { label: 'TX Mbps', data: txData, backgroundColor: '#198754' },
+                ],
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: { y: { beginAtZero: true } },
+                plugins: { legend: { position: 'bottom' } },
+            },
+        });
+        return;
+    }
+
+    interfaceTrafficChart.data.labels = labels;
+    interfaceTrafficChart.data.datasets[0].data = rxData;
+    interfaceTrafficChart.data.datasets[1].data = txData;
+    interfaceTrafficChart.update('none');
+}
+
+async function loadCharts(forceRefresh = false) {
+    const id = selectedInstanceId();
+    const params = new URLSearchParams({ resource: 'charts' });
+    if (id) {
+        params.set('instance_id', id);
+    }
+    if (forceRefresh) {
+        params.set('force', '1');
+    }
+
+    try {
+        const data = await apiFetch(`api.php?${params.toString()}`);
+        updateHealthTrend(data);
+        updatePppoeStatusChart(data);
+        updateInterfaceTrafficChart(data);
+        chartUpdatedAt.textContent = `Chart update: ${timeLabel(data.sampled_at)}`;
+    } catch (error) {
+        setChartEmpty(healthChartEmpty, true);
+        setChartEmpty(pppoeChartEmpty, true);
+        setChartEmpty(interfaceChartEmpty, true);
+        chartUpdatedAt.textContent = 'Chart gagal dimuat';
+    }
+}
+
+function resetCharts() {
+    healthSamples = [];
+    previousInterfaceSample = null;
+    [healthTrendChart, pppoeStatusChart, interfaceTrafficChart].forEach((chart) => {
+        if (chart) {
+            chart.destroy();
+        }
+    });
+    healthTrendChart = null;
+    pppoeStatusChart = null;
+    interfaceTrafficChart = null;
+}
+
 function startRealtimePolling() {
     stopRealtimePolling();
 
@@ -941,6 +1297,12 @@ function startRealtimePolling() {
             loadPppoeData(false, true);
         }
     }, 30000);
+
+    chartsTimer = window.setInterval(() => {
+        if (!document.hidden) {
+            loadCharts(false);
+        }
+    }, 10000);
 }
 
 function stopRealtimePolling() {
@@ -951,6 +1313,10 @@ function stopRealtimePolling() {
     if (pppoeTimer) {
         window.clearInterval(pppoeTimer);
         pppoeTimer = null;
+    }
+    if (chartsTimer) {
+        window.clearInterval(chartsTimer);
+        chartsTimer = null;
     }
 }
 
@@ -1201,11 +1567,14 @@ if (toggleUserPasswordButton) {
 }
 refreshButton.addEventListener('click', async () => {
     await loadOverview(true);
+    await loadCharts(true);
     await loadPppoeData(true);
 });
 instanceSelect.addEventListener('change', () => {
     currentPage = 1;
+    resetCharts();
     loadOverview();
+    loadCharts();
     loadPppoeData();
     startRealtimePolling();
 });
@@ -1261,6 +1630,7 @@ window.addEventListener('appinstalled', () => {
 document.addEventListener('visibilitychange', () => {
     if (!document.hidden) {
         loadOverview(false);
+        loadCharts(false);
     }
 });
 
@@ -1287,6 +1657,8 @@ instanceForm.addEventListener('submit', async (event) => {
         resetForm();
         await loadInstances();
         await loadAccessLogs();
+        resetCharts();
+        await loadCharts();
         await loadPppoeData();
     } catch (error) {
         setSettingsMessage('danger', error.message);
@@ -1345,6 +1717,8 @@ instancesRows.addEventListener('click', async (event) => {
 
         await loadInstances();
         await loadAccessLogs();
+        resetCharts();
+        await loadCharts();
         await loadPppoeData();
     } catch (error) {
         setSettingsMessage('danger', error.message);
@@ -1383,6 +1757,7 @@ if (usersRows) {
 (async function init() {
     await loadInstances();
     await loadOverview();
+    await loadCharts();
     await loadPppoeData();
     startRealtimePolling();
 })();

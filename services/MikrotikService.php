@@ -105,6 +105,109 @@ class MikrotikService {
         ];
     }
 
+    public static function getCharts($instance) {
+        $api = self::client($instance);
+        $result = [
+            'connected' => false,
+            'message' => 'Belum terhubung ke MikroTik.',
+            'sampled_at' => date('c'),
+            'health' => [
+                'cpu_load' => 0,
+                'memory_used_percent' => 0,
+                'disk_used_percent' => 0,
+            ],
+            'pppoe_status' => [
+                'online' => 0,
+                'offline' => 0,
+                'total' => 0,
+            ],
+            'interfaces' => [],
+        ];
+
+        if (!$api->connect($instance['host'], $instance['username'], $instance['password'])) {
+            return $result;
+        }
+
+        $resources = $api->comm('/system/resource/print', [
+            '.proplist' => 'free-memory,total-memory,free-hdd-space,total-hdd-space,cpu-load',
+        ]);
+        $secrets = $api->comm('/ppp/secret/print', [
+            '.proplist' => '.id,name',
+        ]);
+        $active = $api->comm('/ppp/active/print', [
+            '.proplist' => '.id,name',
+        ]);
+        $interfaces = $api->comm('/interface/print', [
+            '.proplist' => '.id,name,type,running,disabled,rx-byte,tx-byte',
+        ]);
+        $api->disconnect();
+
+        $resource = $resources[0] ?? [];
+        $totalMemory = (float) ($resource['total-memory'] ?? 0);
+        $freeMemory = (float) ($resource['free-memory'] ?? 0);
+        $usedMemory = max(0, $totalMemory - $freeMemory);
+        $memoryPercent = $totalMemory > 0 ? round(($usedMemory / $totalMemory) * 100, 1) : 0;
+
+        $totalDisk = (float) ($resource['total-hdd-space'] ?? 0);
+        $freeDisk = (float) ($resource['free-hdd-space'] ?? 0);
+        $usedDisk = max(0, $totalDisk - $freeDisk);
+        $diskPercent = $totalDisk > 0 ? round(($usedDisk / $totalDisk) * 100, 1) : 0;
+
+        $interfaceRows = array_values(array_filter(array_map(function ($row) {
+            $name = $row['name'] ?? '';
+            $type = $row['type'] ?? '';
+            $rxBytes = (float) ($row['rx-byte'] ?? 0);
+            $txBytes = (float) ($row['tx-byte'] ?? 0);
+
+            return [
+                'id' => $row['.id'] ?? '',
+                'name' => $name,
+                'type' => $type,
+                'running' => ($row['running'] ?? 'false') === 'true',
+                'disabled' => ($row['disabled'] ?? 'false') === 'true',
+                'rx_bytes' => $rxBytes,
+                'tx_bytes' => $txBytes,
+                'total_bytes' => $rxBytes + $txBytes,
+            ];
+        }, $interfaces), function ($row) {
+            if (!$row['running'] || $row['disabled']) {
+                return false;
+            }
+
+            if (strpos($row['name'], '<pppoe-') === 0) {
+                return false;
+            }
+
+            return !in_array($row['type'], ['pppoe-in', 'pptp-in', 'l2tp-in', 'sstp-in', 'ovpn-in'], true);
+        }));
+
+        usort($interfaceRows, function ($a, $b) {
+            return $b['total_bytes'] <=> $a['total_bytes'];
+        });
+
+        $interfaceRows = array_slice($interfaceRows, 0, 8);
+
+        return [
+            'connected' => true,
+            'message' => 'Chart data berhasil dimuat.',
+            'sampled_at' => date('c'),
+            'health' => [
+                'cpu_load' => (int) ($resource['cpu-load'] ?? 0),
+                'memory_used_percent' => $memoryPercent,
+                'disk_used_percent' => $diskPercent,
+            ],
+            'pppoe_status' => [
+                'online' => count($active),
+                'offline' => max(0, count($secrets) - count($active)),
+                'total' => count($secrets),
+            ],
+            'interfaces' => array_map(function ($row) {
+                unset($row['total_bytes']);
+                return $row;
+            }, $interfaceRows),
+        ];
+    }
+
     public static function getPppoe($instance, $options = []) {
         $api = self::client($instance);
         $page = max(1, (int) ($options['page'] ?? 1));
