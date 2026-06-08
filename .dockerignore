@@ -1,0 +1,12 @@
+.git/
+.env
+.env.local
+.env.*.local
+vendor/
+node_modules/
+logs/
+tmp/
+temp/
+coverage/
+.DS_Store
+*.log
