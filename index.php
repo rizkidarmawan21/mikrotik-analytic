@@ -11,11 +11,51 @@ $isAdmin = ($authUser['role'] ?? 'member') === 'admin';
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Monitoring PPPoE MikroTik</title>
+    <meta name="theme-color" content="#0f172a">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="MikroTik">
+    <link rel="manifest" href="/manifest.json">
+    <link rel="apple-touch-icon" href="/icons/icon-192.png">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <style>
         body { background-color: #f8f9fa; }
+        .dashboard-stats .card { min-height: 118px; }
+        .dashboard-stats .stat-label {
+            color: #6c757d;
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            font-weight: 700;
+        }
+        .dashboard-stats .stat-value {
+            font-size: 2rem;
+            font-weight: 700;
+            line-height: 1.1;
+        }
+        .dashboard-stats .stat-meta {
+            color: #6c757d;
+            font-size: 0.875rem;
+        }
+        .realtime-note {
+            color: #6c757d;
+            font-size: 9px;
+            line-height: 1.3;
+        }
+        #connectionStatus {
+            padding: 0.55rem 0.75rem;
+            font-size: 0.85rem;
+        }
+        #connectionStatus .status-dot {
+            width: 8px;
+            height: 8px;
+        }
+        #lastUpdated {
+            font-size: 0.75rem;
+            white-space: nowrap;
+        }
         .card-stat { border-left: 5px solid #0d6efd; }
         .card-active { border-left: 5px solid #198754; }
+        .card-router { border-left: 5px solid #0f172a; }
+        .card-warning { border-left: 5px solid #ffc107; }
         .status-dot {
             width: 10px;
             height: 10px;
@@ -39,14 +79,113 @@ $isAdmin = ($authUser['role'] ?? 'member') === 'admin';
         .settings-panel.open { display: block; }
         .users-panel.open { display: block; }
         .access-logs-panel.open { display: block; }
+        .client-detail-panel.open { display: block; }
         .settings-dialog,
         .users-dialog,
-        .access-logs-dialog {
+        .access-logs-dialog,
+        .client-detail-dialog {
             max-width: 980px;
             margin: 0 auto;
             background: #fff;
             border-radius: 8px;
             box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25);
+        }
+        .install-help {
+            position: fixed;
+            right: 16px;
+            bottom: 16px;
+            max-width: min(360px, calc(100vw - 32px));
+            z-index: 1040;
+            display: none;
+        }
+        .install-help.show { display: block; }
+        .client-row { cursor: pointer; }
+        .client-row:hover { --bs-table-bg: #e9f2ff; }
+        .detail-table th {
+            width: 220px;
+            color: #6c757d;
+            text-transform: uppercase;
+            font-size: 0.78rem;
+        }
+        .detail-table td { font-weight: 600; }
+        @media (max-width: 767.98px) {
+            .dashboard-stats { --bs-gutter-x: 0.75rem; --bs-gutter-y: 0.75rem; }
+            .dashboard-stats > [class*="col-"] { width: 50%; flex: 0 0 auto; margin-bottom: 0 !important; }
+            .dashboard-stats .card { min-height: 104px; padding: 0.85rem !important; }
+            .dashboard-stats .stat-label { font-size: 0.62rem; line-height: 1.15; }
+            .dashboard-stats .stat-value { font-size: 1.45rem; }
+            .dashboard-stats .stat-value .fs-6 { font-size: 0.75rem !important; }
+            .dashboard-stats .stat-meta { font-size: 0.7rem; line-height: 1.25; }
+            #routerIdentity {
+                max-width: 100%;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+                font-size: 1.1rem;
+            }
+            .pppoe-table table,
+            .pppoe-table thead,
+            .pppoe-table tbody,
+            .pppoe-table tr,
+            .pppoe-table th,
+            .pppoe-table td {
+                display: block;
+                width: 100%;
+            }
+            .pppoe-table table { min-width: 0; }
+            .pppoe-table thead { display: none; }
+            .pppoe-table tr {
+                padding: 0.85rem;
+                border-bottom: 1px solid #dee2e6;
+                background: #fff;
+            }
+            .pppoe-table tr:nth-child(odd) { background: #f8f9fa; }
+            .pppoe-table td {
+                border: 0;
+                padding: 0.2rem 0;
+                font-size: 0.88rem;
+                display: flex;
+                justify-content: space-between;
+                gap: 1rem;
+                align-items: flex-start;
+            }
+            .pppoe-table td::before {
+                content: attr(data-label);
+                color: #6c757d;
+                font-weight: 700;
+                flex: 0 0 38%;
+            }
+            .pppoe-table td > * {
+                max-width: 62%;
+                overflow-wrap: anywhere;
+                text-align: right;
+            }
+            .pppoe-table td[colspan] {
+                display: block;
+                text-align: center;
+            }
+            .pppoe-table td[colspan]::before { display: none; }
+            .pppoe-table td[colspan] > * {
+                max-width: 100%;
+                text-align: center;
+            }
+            .detail-table th { width: 42%; }
+            .detail-table th,
+            .detail-table td { font-size: 0.78rem; }
+            #connectionStatus {
+                padding: 0.5rem 0.65rem;
+                font-size: 0.76rem;
+                gap: 0.5rem !important;
+            }
+            #connectionStatus .status-dot {
+                width: 8px;
+                height: 8px;
+                margin-right: 0.35rem !important;
+            }
+            #lastUpdated {
+                font-size: 0.68rem;
+                white-space: nowrap;
+            }
         }
     </style>
 </head>
@@ -57,6 +196,7 @@ $isAdmin = ($authUser['role'] ?? 'member') === 'admin';
         <h2 class="mb-0">Dashboard Monitoring PPPoE</h2>
         <div class="d-flex flex-wrap align-items-center gap-2">
             <span class="small text-muted">Login: <?= htmlspecialchars($authUser['username']) ?></span>
+            <span class="badge text-bg-success">Live</span>
             <select id="instanceSelect" class="form-select form-select-sm" style="min-width: 240px;">
                 <option value="">Loading MikroTik...</option>
             </select>
@@ -65,6 +205,7 @@ $isAdmin = ($authUser['role'] ?? 'member') === 'admin';
                 <button id="usersButton" type="button" class="btn btn-sm btn-outline-dark">Users</button>
                 <button id="accessLogsButton" type="button" class="btn btn-sm btn-outline-dark">Access Log</button>
             <?php endif; ?>
+            <button id="installAppButton" type="button" class="btn btn-sm btn-success d-none">Add to Home Screen</button>
             <a href="logout.php" class="btn btn-sm btn-outline-danger">Logout</a>
         </div>
     </div>
@@ -73,18 +214,61 @@ $isAdmin = ($authUser['role'] ?? 'member') === 'admin';
         <span><span id="statusDot" class="status-dot me-2"></span><span id="statusText">Frontend siap. Menghubungkan ke MikroTik...</span></span>
         <span id="lastUpdated" class="small text-muted"></span>
     </div>
+    <div class="realtime-note mb-3">
+        * Data diperbarui otomatis secara berkala untuk menjaga dashboard tetap responsif tanpa membebani RouterOS; angka bisa sedikit berbeda dari kondisi server pada detik yang sama.
+    </div>
 
-    <div class="row mb-4">
-        <div class="col-md-6 mb-3">
-            <div class="card card-stat shadow-sm p-3">
-                <div class="text-muted small text-uppercase font-weight-bold">Total User Terdaftar</div>
-                <div class="h3 font-weight-bold text-dark"><span id="totalSecrets">0</span> <span class="fs-6 text-muted">Client</span></div>
+    <div class="row dashboard-stats mb-4">
+        <div class="col-md-3 mb-3">
+            <div class="card card-router shadow-sm p-3 h-100">
+                <div class="stat-label">Router</div>
+                <div class="stat-value text-dark mb-1" id="routerIdentity">-</div>
+                <div class="stat-meta"><span id="routerBoard">-</span> | <span id="routerVersion">-</span></div>
             </div>
         </div>
-        <div class="col-md-6 mb-3">
-            <div class="card card-active shadow-sm p-3">
-                <div class="text-muted small text-uppercase font-weight-bold">User Aktif Terkoneksi</div>
-                <div class="h3 font-weight-bold text-success"><span id="totalActive">0</span> <span class="fs-6 text-muted">Online</span></div>
+        <div class="col-md-3 mb-3">
+            <div class="card card-warning shadow-sm p-3 h-100">
+                <div class="stat-label">CPU Load</div>
+                <div class="stat-value text-dark"><span id="cpuLoad">0</span><span class="fs-6 text-muted">%</span></div>
+                <div class="stat-meta">Uptime: <span id="routerUptime">-</span></div>
+            </div>
+        </div>
+        <div class="col-md-3 mb-3">
+            <div class="card card-active shadow-sm p-3 h-100">
+                <div class="stat-label">Memory Usage</div>
+                <div class="stat-value text-success"><span id="memoryUsage">0</span><span class="fs-6 text-muted">%</span></div>
+                <div class="stat-meta"><span id="memoryUsed">-</span> / <span id="memoryTotal">-</span></div>
+            </div>
+        </div>
+        <div class="col-md-3 mb-3">
+            <div class="card shadow-sm p-3 h-100">
+                <div class="stat-label">Disk Usage</div>
+                <div class="stat-value text-dark"><span id="diskUsage">0</span><span class="fs-6 text-muted">%</span></div>
+                <div class="stat-meta"><span id="diskUsed">-</span> / <span id="diskTotal">-</span></div>
+            </div>
+        </div>
+        <div class="col-md-3 mb-3">
+            <div class="card shadow-sm p-3 h-100">
+                <div class="stat-label">Offline User</div>
+                <div class="stat-value text-dark"><span id="totalOffline">0</span> <span class="fs-6 text-muted">Client</span></div>
+            </div>
+        </div>
+        <div class="col-md-3 mb-3">
+            <div class="card shadow-sm p-3 h-100">
+                <div class="stat-label">Online Ratio</div>
+                <div class="stat-value text-dark"><span id="onlineRatio">0</span><span class="fs-6 text-muted">%</span></div>
+            </div>
+        </div>
+        <div class="col-md-3 mb-3">
+            <div class="card card-stat shadow-sm p-3 h-100">
+                <div class="stat-label">Total User Terdaftar</div>
+                <div class="stat-value text-dark"><span id="totalSecrets">0</span> <span class="fs-6 text-muted">Client</span></div>
+            </div>
+        </div>
+        <div class="col-md-3 mb-3">
+            <div class="card card-active shadow-sm p-3 h-100">
+                <div class="stat-label">User Aktif Terkoneksi</div>
+                <div class="stat-value text-success"><span id="totalActive">0</span> <span class="fs-6 text-muted">Online</span></div>
             </div>
         </div>
     </div>
@@ -113,7 +297,7 @@ $isAdmin = ($authUser['role'] ?? 'member') === 'admin';
             </div>
         </div>
         <div class="card-body p-0">
-            <div class="table-responsive">
+            <div class="table-responsive pppoe-table">
                 <table class="table table-hover table-striped mb-0">
                     <thead class="table-light">
                         <tr>
@@ -316,6 +500,34 @@ $isAdmin = ($authUser['role'] ?? 'member') === 'admin';
 </div>
 <?php endif; ?>
 
+<div id="clientDetailPanel" class="settings-panel client-detail-panel" aria-hidden="true">
+    <div class="client-detail-dialog">
+        <div class="d-flex justify-content-between align-items-center border-bottom px-4 py-3">
+            <h5 id="clientDetailHeader" class="mb-0">Detail Client</h5>
+            <button id="closeClientDetailButton" type="button" class="btn btn-sm btn-outline-secondary">Close</button>
+        </div>
+        <div class="p-4">
+            <div class="table-responsive">
+                <table class="table table-sm detail-table mb-0">
+                    <tbody id="clientDetailBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="installHelp" class="install-help">
+    <div class="alert alert-info shadow-sm mb-0">
+        <div class="d-flex justify-content-between gap-3">
+            <div>
+                <strong>Add to Home Screen</strong>
+                <div id="installHelpText" class="small mt-1">Buka menu browser, lalu pilih Add to Home Screen / Install App.</div>
+            </div>
+            <button id="closeInstallHelpButton" type="button" class="btn-close" aria-label="Close"></button>
+        </div>
+    </div>
+</div>
+
 <script>
 const currentUserRole = <?= json_encode($authUser['role'] ?? 'member') ?>;
 const canManageUsers = currentUserRole === 'admin';
@@ -325,7 +537,24 @@ const statusText = document.getElementById('statusText');
 const lastUpdated = document.getElementById('lastUpdated');
 const totalSecrets = document.getElementById('totalSecrets');
 const totalActive = document.getElementById('totalActive');
+const totalOffline = document.getElementById('totalOffline');
+const onlineRatio = document.getElementById('onlineRatio');
+const routerIdentity = document.getElementById('routerIdentity');
+const routerBoard = document.getElementById('routerBoard');
+const routerVersion = document.getElementById('routerVersion');
+const routerUptime = document.getElementById('routerUptime');
+const cpuLoad = document.getElementById('cpuLoad');
+const memoryUsage = document.getElementById('memoryUsage');
+const memoryUsed = document.getElementById('memoryUsed');
+const memoryTotal = document.getElementById('memoryTotal');
+const diskUsage = document.getElementById('diskUsage');
+const diskUsed = document.getElementById('diskUsed');
+const diskTotal = document.getElementById('diskTotal');
 const pppoeRows = document.getElementById('pppoeRows');
+const clientDetailPanel = document.getElementById('clientDetailPanel');
+const closeClientDetailButton = document.getElementById('closeClientDetailButton');
+const clientDetailHeader = document.getElementById('clientDetailHeader');
+const clientDetailBody = document.getElementById('clientDetailBody');
 const refreshButton = document.getElementById('refreshButton');
 const searchInput = document.getElementById('searchInput');
 const searchButton = document.getElementById('searchButton');
@@ -357,9 +586,17 @@ const refreshLogsButton = document.getElementById('refreshLogsButton');
 const accessLogRows = document.getElementById('accessLogRows');
 const instancePassword = document.getElementById('instancePassword');
 const toggleInstancePasswordButton = document.getElementById('toggleInstancePasswordButton');
+const installAppButton = document.getElementById('installAppButton');
+const installHelp = document.getElementById('installHelp');
+const installHelpText = document.getElementById('installHelpText');
+const closeInstallHelpButton = document.getElementById('closeInstallHelpButton');
 
 let instances = [];
 let dashboardUsers = [];
+let currentClients = [];
+let deferredInstallPrompt = null;
+let overviewTimer = null;
+let pppoeTimer = null;
 let currentPage = 1;
 let latestMeta = {
     total_active: 0,
@@ -407,20 +644,87 @@ function clearUsersMessage() {
 }
 
 function renderRows(clients, page, perPage) {
+    currentClients = clients;
+
     if (!clients.length) {
         pppoeRows.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-4">Tidak ada pengguna PPPoE yang aktif saat ini.</td></tr>';
         return;
     }
 
     pppoeRows.innerHTML = clients.map((client, index) => `
-        <tr>
-            <td>${((page - 1) * perPage) + index + 1}</td>
-            <td><strong>${escapeHtml(client.name)}</strong></td>
-            <td><span class="badge bg-secondary">${escapeHtml(client.address)}</span></td>
-            <td><code>${escapeHtml(client.caller_id)}</code></td>
-            <td>${escapeHtml(client.uptime)}</td>
+        <tr class="client-row" data-client-index="${index}" title="Klik untuk lihat detail">
+            <td data-label="No"><span>${((page - 1) * perPage) + index + 1}</span></td>
+            <td data-label="Username"><strong>${escapeHtml(client.name)}</strong></td>
+            <td data-label="IP Address"><span class="badge bg-secondary">${escapeHtml(client.address)}</span></td>
+            <td data-label="Caller ID"><code>${escapeHtml(client.caller_id)}</code></td>
+            <td data-label="Uptime"><span>${escapeHtml(client.uptime)}</span></td>
         </tr>
     `).join('');
+}
+
+function renderClientDetail(client) {
+    const items = [
+        ['Username', client.name],
+        ['IP Address', client.address],
+        ['Caller ID', client.caller_id],
+        ['Service', client.service],
+        ['Profile', client.profile],
+        ['Local Address', client.local_address],
+        ['Remote Address', client.remote_address],
+        ['Routes', client.routes],
+        ['IPv6 Routes', client.ipv6_routes],
+        ['Uptime', client.uptime],
+        ['Raw Uptime', client.raw_uptime],
+        ['Session ID', client.session_id],
+        ['Encoding', client.encoding],
+        ['Radius', client.radius],
+        ['Active Limit In', client.limit_bytes_in],
+        ['Active Limit Out', client.limit_bytes_out],
+        ['Secret Limit In', client.secret_limit_bytes_in],
+        ['Secret Limit Out', client.secret_limit_bytes_out],
+        ['Disabled', client.disabled],
+        ['Last Logged Out', client.last_logged_out],
+        ['Last Caller ID', client.last_caller_id],
+        ['Last Disconnect Reason', client.last_disconnect_reason],
+        ['Comment', client.comment],
+        ['Active ID', client.id],
+    ];
+
+    clientDetailHeader.textContent = `Detail ${client.name || '-'}`;
+    clientDetailBody.innerHTML = items.map(([label, value]) => `
+        <tr>
+            <th>${escapeHtml(label)}</th>
+            <td class="text-break">${escapeHtml(value || '-')}</td>
+        </tr>
+    `).join('');
+}
+
+function openClientDetail(client) {
+    renderClientDetail(client);
+    clientDetailPanel.classList.add('open');
+    clientDetailPanel.setAttribute('aria-hidden', 'false');
+}
+
+function setTableLoading() {
+    pppoeRows.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-4">Loading data PPPoE...</td></tr>';
+}
+
+function setPaginationLoading(isLoading) {
+    searchButton.disabled = isLoading;
+    clearSearchButton.disabled = isLoading;
+    if (isLoading) {
+        prevPageButton.disabled = true;
+        nextPageButton.disabled = true;
+        prevPageButton.dataset.originalText = prevPageButton.textContent;
+        nextPageButton.dataset.originalText = nextPageButton.textContent;
+        paginationInfo.textContent = 'Loading data...';
+        prevPageButton.textContent = 'Loading...';
+        nextPageButton.textContent = 'Loading...';
+        return;
+    }
+
+    prevPageButton.textContent = prevPageButton.dataset.originalText || 'Prev';
+    nextPageButton.textContent = nextPageButton.dataset.originalText || 'Next';
 }
 
 function renderPagination(meta) {
@@ -578,10 +882,83 @@ async function loadDashboardUsers() {
     }
 }
 
-async function loadPppoeData(forceRefresh = false) {
-    refreshButton.disabled = true;
-    refreshButton.textContent = 'Loading...';
-    setStatus('secondary', 'Frontend siap. Menghubungkan ke MikroTik...');
+function resetOverview() {
+    routerIdentity.textContent = '-';
+    routerBoard.textContent = '-';
+    routerVersion.textContent = '-';
+    routerUptime.textContent = '-';
+    cpuLoad.textContent = '0';
+    memoryUsage.textContent = '0';
+    memoryUsed.textContent = '-';
+    memoryTotal.textContent = '-';
+    diskUsage.textContent = '0';
+    diskUsed.textContent = '-';
+    diskTotal.textContent = '-';
+}
+
+async function loadOverview(forceRefresh = false) {
+    const id = selectedInstanceId();
+    const params = new URLSearchParams({ resource: 'overview' });
+    if (id) {
+        params.set('instance_id', id);
+    }
+    if (forceRefresh) {
+        params.set('force', '1');
+    }
+
+    try {
+        const data = await apiFetch(`api.php?${params.toString()}`);
+        routerIdentity.textContent = data.identity || '-';
+        routerBoard.textContent = data.board || '-';
+        routerVersion.textContent = data.version || '-';
+        routerUptime.textContent = data.uptime || '-';
+        cpuLoad.textContent = data.cpu_load || 0;
+        memoryUsage.textContent = data.memory_used_percent || 0;
+        memoryUsed.textContent = data.memory_used || '-';
+        memoryTotal.textContent = data.memory_total || '-';
+        diskUsage.textContent = data.disk_used_percent || 0;
+        diskUsed.textContent = data.disk_used || '-';
+        diskTotal.textContent = data.disk_total || '-';
+    } catch (error) {
+        resetOverview();
+    }
+}
+
+function startRealtimePolling() {
+    stopRealtimePolling();
+
+    overviewTimer = window.setInterval(() => {
+        if (!document.hidden) {
+            loadOverview(false);
+        }
+    }, 5000);
+
+    pppoeTimer = window.setInterval(() => {
+        if (!document.hidden) {
+            loadPppoeData(false, true);
+        }
+    }, 30000);
+}
+
+function stopRealtimePolling() {
+    if (overviewTimer) {
+        window.clearInterval(overviewTimer);
+        overviewTimer = null;
+    }
+    if (pppoeTimer) {
+        window.clearInterval(pppoeTimer);
+        pppoeTimer = null;
+    }
+}
+
+async function loadPppoeData(forceRefresh = false, silent = false) {
+    if (!silent) {
+        refreshButton.disabled = true;
+        refreshButton.textContent = 'Loading...';
+        setPaginationLoading(true);
+        setTableLoading();
+        setStatus('secondary', 'Frontend siap. Menghubungkan ke MikroTik...');
+    }
 
     const id = selectedInstanceId();
     const params = new URLSearchParams({
@@ -602,6 +979,9 @@ async function loadPppoeData(forceRefresh = false) {
         const data = await apiFetch(url);
         totalSecrets.textContent = data.total_secrets || 0;
         totalActive.textContent = data.total_active || 0;
+        const offline = Math.max(0, (data.total_secrets || 0) - (data.total_active || 0));
+        totalOffline.textContent = offline;
+        onlineRatio.textContent = data.total_secrets > 0 ? Math.round(((data.total_active || 0) / data.total_secrets) * 100) : 0;
         currentPage = data.page || 1;
         renderRows(data.pppoe_active || [], currentPage, data.per_page || 30);
         renderPagination({
@@ -611,11 +991,15 @@ async function loadPppoeData(forceRefresh = false) {
             per_page: data.per_page || 30,
             total_pages: data.total_pages || 0,
         });
-        setStatus(data.connected ? 'success' : 'warning', data.cached ? `${data.message} (cached)` : data.message);
+        if (!silent) {
+            setStatus(data.connected ? 'success' : 'warning', data.message);
+        }
         lastUpdated.textContent = `Update: ${new Date().toLocaleTimeString('id-ID')}`;
     } catch (error) {
         totalSecrets.textContent = '0';
         totalActive.textContent = '0';
+        totalOffline.textContent = '0';
+        onlineRatio.textContent = '0';
         renderRows([], 1, 30);
         renderPagination({
             total_active: 0,
@@ -624,10 +1008,15 @@ async function loadPppoeData(forceRefresh = false) {
             per_page: 30,
             total_pages: 0,
         });
-        setStatus('danger', `Gagal ambil data: ${error.message}`);
+        if (!silent) {
+            setStatus('danger', `Gagal ambil data: ${error.message}`);
+        }
     } finally {
-        refreshButton.disabled = false;
-        refreshButton.textContent = 'Refresh Data';
+        if (!silent) {
+            refreshButton.disabled = false;
+            refreshButton.textContent = 'Refresh Data';
+            setPaginationLoading(false);
+        }
     }
 }
 
@@ -697,6 +1086,31 @@ function userFormPayload() {
     };
 }
 
+function isStandalonePwa() {
+    return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+}
+
+function isMobileDevice() {
+    return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || window.innerWidth <= 768;
+}
+
+function showInstallButton() {
+    if (!installAppButton || isStandalonePwa() || !isMobileDevice()) return;
+    installAppButton.classList.remove('d-none');
+}
+
+function showInstallHelp() {
+    if (!installHelp) return;
+
+    if (/iPhone|iPad|iPod/i.test(navigator.userAgent)) {
+        installHelpText.textContent = 'Di Safari, tap tombol Share, lalu pilih Add to Home Screen.';
+    } else {
+        installHelpText.textContent = 'Buka menu browser, lalu pilih Add to Home Screen / Install App.';
+    }
+
+    installHelp.classList.add('show');
+}
+
 settingsButton.addEventListener('click', () => {
     settingsPanel.classList.add('open');
     settingsPanel.setAttribute('aria-hidden', 'false');
@@ -737,12 +1151,35 @@ if (closeAccessLogsButton) {
     });
 }
 
+closeClientDetailButton.addEventListener('click', () => {
+    clientDetailPanel.classList.remove('open');
+    clientDetailPanel.setAttribute('aria-hidden', 'true');
+});
+
 resetFormButton.addEventListener('click', resetForm);
 if (resetUserFormButton) {
     resetUserFormButton.addEventListener('click', resetUserForm);
 }
 if (refreshLogsButton) {
     refreshLogsButton.addEventListener('click', loadAccessLogs);
+}
+if (installAppButton) {
+    installAppButton.addEventListener('click', async () => {
+        if (deferredInstallPrompt) {
+            deferredInstallPrompt.prompt();
+            await deferredInstallPrompt.userChoice;
+            deferredInstallPrompt = null;
+            installAppButton.classList.add('d-none');
+            return;
+        }
+
+        showInstallHelp();
+    });
+}
+if (closeInstallHelpButton) {
+    closeInstallHelpButton.addEventListener('click', () => {
+        installHelp.classList.remove('show');
+    });
 }
 toggleInstancePasswordButton.addEventListener('click', () => {
     const isHidden = instancePassword.type === 'password';
@@ -758,10 +1195,15 @@ if (toggleUserPasswordButton) {
         toggleUserPasswordButton.setAttribute('aria-label', isHidden ? 'Hide password' : 'Show password');
     });
 }
-refreshButton.addEventListener('click', () => loadPppoeData(true));
+refreshButton.addEventListener('click', async () => {
+    await loadOverview(true);
+    await loadPppoeData(true);
+});
 instanceSelect.addEventListener('change', () => {
     currentPage = 1;
+    loadOverview();
     loadPppoeData();
+    startRealtimePolling();
 });
 clearSearchButton.addEventListener('click', () => {
     searchInput.value = '';
@@ -790,6 +1232,41 @@ searchInput.addEventListener('keydown', (event) => {
         loadPppoeData();
     }
 });
+
+pppoeRows.addEventListener('click', (event) => {
+    const row = event.target.closest('.client-row');
+    if (!row) return;
+
+    const client = currentClients[Number(row.dataset.clientIndex)];
+    if (client) {
+        openClientDetail(client);
+    }
+});
+
+window.addEventListener('beforeinstallprompt', (event) => {
+    event.preventDefault();
+    deferredInstallPrompt = event;
+    showInstallButton();
+});
+
+window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null;
+    installAppButton.classList.add('d-none');
+});
+
+document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+        loadOverview(false);
+    }
+});
+
+if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js').catch(() => {});
+    });
+}
+
+showInstallButton();
 
 instanceForm.addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -898,7 +1375,9 @@ if (usersRows) {
 
 (async function init() {
     await loadInstances();
+    await loadOverview();
     await loadPppoeData();
+    startRealtimePolling();
 })();
 </script>
 </body>

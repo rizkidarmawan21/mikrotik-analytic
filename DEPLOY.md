@@ -70,3 +70,16 @@ scripts/init_db.php
 ```
 
 If no dashboard user exists, `DASHBOARD_ADMIN_USERNAME` and `DASHBOARD_ADMIN_PASSWORD` must be set.
+
+## 6. PWA / Add to Home Screen
+
+PWA files are included in the app image:
+
+```text
+manifest.json
+sw.js
+offline.html
+icons/
+```
+
+For production install prompt on mobile, serve the app through HTTPS. Localhost can test PWA without HTTPS, but real server browsers require HTTPS.

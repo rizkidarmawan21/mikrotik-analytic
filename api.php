@@ -163,6 +163,22 @@ function cacheGet($pdo, $key) {
     return $payload ? json_decode($payload, true) : null;
 }
 
+function cacheGetRecent($pdo, $key, $seconds) {
+    $stmt = $pdo->prepare(
+        'SELECT payload
+         FROM api_cache
+         WHERE cache_key = :cache_key
+           AND created_at > NOW() - (:seconds * INTERVAL \'1 second\')'
+    );
+    $stmt->execute([
+        ':cache_key' => $key,
+        ':seconds' => $seconds,
+    ]);
+    $payload = $stmt->fetchColumn();
+
+    return $payload ? json_decode($payload, true) : null;
+}
+
 function cacheSet($pdo, $key, $payload, $ttlSeconds) {
     $stmt = $pdo->prepare(
         'INSERT INTO api_cache (cache_key, payload, expires_at)
@@ -453,6 +469,48 @@ try {
         jsonResponse($result);
     }
 
+    if ($resource === 'overview') {
+        $id = isset($_GET['instance_id']) ? (int) $_GET['instance_id'] : null;
+        $instance = getInstance($pdo, $id);
+        if (!$instance) {
+            jsonResponse([
+                'connected' => false,
+                'message' => 'Tambahkan config MikroTik dulu.',
+            ]);
+        }
+
+        $force = boolValue($_GET['force'] ?? false);
+        $cacheTtl = 10;
+        $cacheKey = 'overview:' . $instance['id'];
+        $minRefreshSeconds = 5;
+
+        if ($force) {
+            $recent = cacheGetRecent($pdo, $cacheKey, $minRefreshSeconds);
+            if ($recent) {
+                $recent['cached'] = true;
+                $recent['rate_limited'] = true;
+                $recent['cache_ttl_seconds'] = $cacheTtl;
+                jsonResponse($recent);
+            }
+        }
+
+        if (!$force) {
+            $cached = cacheGet($pdo, $cacheKey);
+            if ($cached) {
+                $cached['cached'] = true;
+                $cached['cache_ttl_seconds'] = $cacheTtl;
+                jsonResponse($cached);
+            }
+        }
+
+        $result = MikrotikService::getOverview($instance);
+        $result['instance'] = publicInstance($instance);
+        $result['cached'] = false;
+        $result['cache_ttl_seconds'] = $cacheTtl;
+        cacheSet($pdo, $cacheKey, $result, $cacheTtl);
+        jsonResponse($result);
+    }
+
     if ($resource === 'pppoe') {
         $id = isset($_GET['instance_id']) ? (int) $_GET['instance_id'] : null;
         $instance = getInstance($pdo, $id);
@@ -475,6 +533,17 @@ try {
         $force = boolValue($_GET['force'] ?? false);
         $cacheTtl = 10;
         $cacheKey = 'pppoe:' . $instance['id'] . ':' . sha1(strtolower(trim($search)) . ':page=' . (int) $page);
+        $minRefreshSeconds = 10;
+
+        if ($force) {
+            $recent = cacheGetRecent($pdo, $cacheKey, $minRefreshSeconds);
+            if ($recent) {
+                $recent['cached'] = true;
+                $recent['rate_limited'] = true;
+                $recent['cache_ttl_seconds'] = $cacheTtl;
+                jsonResponse($recent);
+            }
+        }
 
         if (!$force) {
             $cached = cacheGet($pdo, $cacheKey);

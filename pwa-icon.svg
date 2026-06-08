@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="MikroTik Analytics">
+  <rect width="512" height="512" rx="96" fill="#0f172a"/>
+  <path d="M122 165h268v182H122z" fill="#1d4ed8"/>
+  <path d="M154 197h204v30H154zM154 247h156v30H154zM154 297h96v30h-96z" fill="#e0f2fe"/>
+  <circle cx="365" cy="312" r="46" fill="#22c55e"/>
+  <path d="M344 312l15 15 31-38" fill="none" stroke="#fff" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

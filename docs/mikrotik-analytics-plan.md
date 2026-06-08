@@ -10,8 +10,20 @@ Bangun dashboard monitoring MikroTik yang tetap bisa diakses walau koneksi API g
 - Koneksi MikroTik disimpan di PostgreSQL table `mikrotik_instances`.
 - PostgreSQL development DB pakai existing Docker container `postgres-docker-db-pg-local-1` via host port `8011`.
 - API RouterOS connect berhasil.
-- Data PPPoE saat ini masih kosong: `total_secrets = 0`, `total_active = 0`.
+- Data PPPoE sudah support pagination 30 rows, search username/IP/caller ID, dan cache singkat untuk anti-spam refresh.
 - RouterOS API client sudah support login password mode dan fallback challenge mode.
+- Dashboard sudah punya auth username/password, role `admin`/`member`, user CRUD admin-only, dan access log admin-only.
+- Dashboard sudah punya PWA manifest, service worker, icon, dan tombol Add to Home Screen.
+
+## Plan Validation
+
+Plan fase analitik di bawah masih valid. Yang perlu diverifikasi per router:
+
+- Permission user API MikroTik. User butuh minimal read untuk `/system/*`, `/ppp/*`, `/interface/*`, `/queue/*`, dan `/log/print`.
+- `/interface/monitor-traffic` lebih cocok untuk live sample, bukan cache lama. Pakai interval 5-10 detik dan endpoint terpisah supaya dashboard utama tidak berat.
+- `/log/print` bisa besar. Batasi `.proplist`, limit dari backend, dan filter topic/message.
+- Queue data beda-beda antar router. `/queue/simple/print` valid untuk simple queue, tapi instalasi yang pakai queue tree perlu endpoint tambahan nanti.
+- PWA install butuh HTTPS di server production. Localhost tetap bisa untuk testing.
 
 ## Phase 0: Dynamic MikroTik Settings
 
@@ -47,6 +59,8 @@ UI:
 ## Phase 1: Core Monitoring
 
 Tampilkan health router supaya dashboard langsung punya value meski PPPoE kosong.
+
+Status: implemented.
 
 Data:
 
@@ -125,6 +139,11 @@ UI:
 - RX/TX formatted bytes
 - Optional refresh every 5-10 seconds
 
+Official docs note:
+
+- `/interface print stats` exposes interface counters.
+- `/interface monitor-traffic` exposes live bits/packets per second.
+
 ## Phase 4: Bandwidth / Queue
 
 Pantau simple queue dan limit bandwidth.
@@ -147,6 +166,11 @@ UI:
 - Queue table
 - Limit upload/download columns
 - Disabled indicator
+
+Official docs note:
+
+- `/queue simple` is valid for simple queue analytics.
+- Installations that use queue tree need extra support later.
 
 ## Phase 5: Logs & Events
 
@@ -171,6 +195,10 @@ UI:
 - Severity badge
 - Search by message/topic
 
+Official docs note:
+
+- `/log/print` is valid, but must be limited/filtered because router logs can grow large.
+
 ## Phase 6: UI Structure
 
 Layout dashboard:
@@ -188,6 +216,28 @@ Behavior:
 - Every section has loading, success, empty, and failed state.
 - Failed section does not block other sections.
 - Refresh button can reload all resources.
+
+## Phase 7: PWA
+
+Goal:
+
+- Dashboard bisa di-install ke Home Screen mobile.
+- User non-tech punya tombol jelas `Add to Home Screen`.
+- App tetap buka halaman offline sederhana kalau server/koneksi sedang putus.
+
+Files:
+
+- `manifest.json`
+- `sw.js`
+- `offline.html`
+- `icons/icon-192.png`
+- `icons/icon-512.png`
+
+Behavior:
+
+- Android Chrome: tombol memunculkan native install prompt kalau browser support.
+- iOS Safari: tombol memunculkan instruksi manual Share -> Add to Home Screen.
+- Service worker tidak cache endpoint `api.php`, supaya data MikroTik tetap fresh dan tidak tampil stale.
 
 ## Proposed Backend Structure
 
