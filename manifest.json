@@ -1,12 +1,14 @@
 {
   "name": "MikroTik Analytics",
   "short_name": "MikroTik",
+  "id": "/",
   "description": "Dashboard monitoring PPPoE MikroTik",
   "start_url": "/index.php",
   "scope": "/",
   "display": "standalone",
   "background_color": "#f8f9fa",
   "theme_color": "#0f172a",
+  "prefer_related_applications": false,
   "icons": [
     {
       "src": "/icons/icon-192.png",
