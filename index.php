@@ -1103,7 +1103,7 @@ function showInstallHelp() {
     if (!installHelp) return;
 
     if (/iPhone|iPad|iPod/i.test(navigator.userAgent)) {
-        installHelpText.textContent = 'Di Safari, tap tombol Share, lalu pilih Add to Home Screen.';
+        installHelpText.textContent = 'Di iPhone, tap icon Share, lalu pilih Add to Home Screen. Kalau dibuka dari WhatsApp, buka dulu di Safari/Chrome.';
     } else {
         installHelpText.textContent = 'Buka menu browser, lalu pilih Add to Home Screen / Install App.';
     }
@@ -1179,6 +1179,7 @@ if (installAppButton) {
 if (closeInstallHelpButton) {
     closeInstallHelpButton.addEventListener('click', () => {
         installHelp.classList.remove('show');
+        sessionStorage.setItem('installHelpDismissed', '1');
     });
 }
 toggleInstancePasswordButton.addEventListener('click', () => {
@@ -1267,6 +1268,9 @@ if ('serviceWorker' in navigator) {
 }
 
 showInstallButton();
+if (isMobileDevice() && !isStandalonePwa() && sessionStorage.getItem('installHelpDismissed') !== '1') {
+    window.setTimeout(showInstallHelp, 1200);
+}
 
 instanceForm.addEventListener('submit', async (event) => {
     event.preventDefault();
