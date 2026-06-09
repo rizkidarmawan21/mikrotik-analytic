@@ -59,6 +59,7 @@ $isAdmin = ($authUser['role'] ?? 'member') === 'admin';
         .card-active { border-left: 5px solid #198754; }
         .card-router { border-left: 5px solid #0f172a; }
         .card-warning { border-left: 5px solid #ffc107; }
+        .card-danger { border-left: 5px solid #dc3545; }
         .status-dot {
             width: 10px;
             height: 10px;
@@ -112,19 +113,20 @@ $isAdmin = ($authUser['role'] ?? 'member') === 'admin';
         }
         .detail-table td { font-weight: 600; }
         @media (max-width: 767.98px) {
-            .dashboard-stats { --bs-gutter-x: 0.75rem; --bs-gutter-y: 0.75rem; }
-            .dashboard-stats > [class*="col-"] { width: 50%; flex: 0 0 auto; margin-bottom: 0 !important; }
-            .dashboard-stats .card { min-height: 104px; padding: 0.85rem !important; }
-            .dashboard-stats .stat-label { font-size: 0.62rem; line-height: 1.15; }
-            .dashboard-stats .stat-value { font-size: 1.45rem; }
-            .dashboard-stats .stat-value .fs-6 { font-size: 0.75rem !important; }
-            .dashboard-stats .stat-meta { font-size: 0.7rem; line-height: 1.25; }
+            .dashboard-stats { --bs-gutter-x: 0.55rem; --bs-gutter-y: 0.55rem; }
+            .dashboard-stats > [class*="col-"] { width: 33.333333%; flex: 0 0 auto; margin-bottom: 0 !important; }
+            .dashboard-stats > [class*="col-"]:nth-last-child(2):nth-child(3n + 1) { margin-left: 16.666667%; }
+            .dashboard-stats .card { min-height: 94px; padding: 0.6rem !important; border-left-width: 4px; }
+            .dashboard-stats .stat-label { font-size: 0.52rem; line-height: 1.15; }
+            .dashboard-stats .stat-value { font-size: 1.2rem; line-height: 1.05; }
+            .dashboard-stats .stat-value .fs-6 { font-size: 0.62rem !important; }
+            .dashboard-stats .stat-meta { font-size: 0.6rem; line-height: 1.2; }
             #routerIdentity {
                 max-width: 100%;
                 overflow: hidden;
                 text-overflow: ellipsis;
                 white-space: nowrap;
-                font-size: 1.1rem;
+                font-size: 0.85rem;
             }
             .pppoe-table table,
             .pppoe-table thead,
@@ -189,6 +191,27 @@ $isAdmin = ($authUser['role'] ?? 'member') === 'admin';
                 font-size: 0.68rem;
                 white-space: nowrap;
             }
+            .pppoe-card .card-header {
+                padding: 0.75rem 0.85rem;
+                gap: 0.75rem;
+            }
+            .pppoe-card .card-header h5 {
+                font-size: 1rem;
+                line-height: 1.2;
+            }
+            #refreshButton {
+                padding: 0.35rem 0.55rem;
+                font-size: 0.8rem;
+                line-height: 1.15;
+                min-width: 86px;
+            }
+            .pppoe-card .card-body.border-bottom {
+                padding: 0.85rem;
+            }
+            .pppoe-card .form-label {
+                font-size: 0.75rem;
+                margin-bottom: 0.25rem;
+            }
         }
     </style>
 </head>
@@ -251,9 +274,9 @@ $isAdmin = ($authUser['role'] ?? 'member') === 'admin';
             </div>
         </div>
         <div class="col-md-3 mb-3">
-            <div class="card shadow-sm p-3 h-100">
+            <div class="card card-danger shadow-sm p-3 h-100">
                 <div class="stat-label">Offline User</div>
-                <div class="stat-value text-dark"><span id="totalOffline">0</span> <span class="fs-6 text-muted">Client</span></div>
+                <div class="stat-value text-danger"><span id="totalOffline">0</span> <span class="fs-6 text-muted">Client</span></div>
             </div>
         </div>
         <div class="col-md-3 mb-3">
@@ -276,22 +299,18 @@ $isAdmin = ($authUser['role'] ?? 'member') === 'admin';
         </div>
     </div>
 
-    <div class="card shadow-sm">
+    <div class="card shadow-sm pppoe-card">
         <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
             <h5 class="mb-0">Daftar Koneksi PPPoE Aktif</h5>
             <button id="refreshButton" type="button" class="btn btn-sm btn-primary">Refresh Data</button>
         </div>
         <div class="card-body border-bottom">
             <div class="row g-3 align-items-end">
-                <div class="col-md-6">
+                <div class="col-md-8">
                     <label for="searchInput" class="form-label">Search</label>
                     <input id="searchInput" class="form-control" placeholder="ex: username, IP, caller ID">
                 </div>
-                <div class="col-md-3">
-                    <label class="form-label">Rows per page</label>
-                    <div class="form-control bg-light">30</div>
-                </div>
-                <div class="col-md-3">
+                <div class="col-md-4">
                     <div class="d-flex gap-2">
                         <button id="searchButton" type="button" class="btn btn-primary w-50">Search</button>
                         <button id="clearSearchButton" type="button" class="btn btn-outline-secondary w-50">Clear</button>
