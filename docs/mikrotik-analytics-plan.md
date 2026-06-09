@@ -13,6 +13,15 @@ Bangun dashboard monitoring MikroTik yang tetap bisa diakses walau koneksi API g
 - Data PPPoE sudah support pagination 30 rows, search username/IP/caller ID, dan cache singkat untuk anti-spam refresh.
 - RouterOS API client sudah support login password mode dan fallback challenge mode.
 - Dashboard sudah punya auth username/password, role `admin`/`member`, user CRUD admin-only, dan access log admin-only.
+
+## Access Control Model
+
+- Dashboard tenant-aware.
+- `superadmin` akses semua tenant, user, access log, dan MikroTik instance.
+- `tenant_admin` manage user dan MikroTik dalam tenant sendiri.
+- `member` cuma view instance yang dipasangkan.
+- Per-router permission hidup di `user_mikrotik_permissions` dengan `can_view` dan `can_manage`.
+- API filter source of truth. UI hide cuma convenience.
 - Dashboard sudah punya PWA manifest, service worker, icon, dan tombol Add to Home Screen.
 
 ## Plan Validation

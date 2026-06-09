@@ -1,9 +1,9 @@
 <?php
 require_once __DIR__ . '/auth.php';
 
-$authUser = requireLogin(false);
+$authUser = hydrateAuthUser(requireLogin(false));
 logAccess('dashboard_view', [], $authUser);
-$isAdmin = ($authUser['role'] ?? 'member') === 'admin';
+$isFullAccess = in_array($authUser['role'] ?? 'member', ['superadmin', 'tenant_admin'], true);
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -222,12 +222,15 @@ $isAdmin = ($authUser['role'] ?? 'member') === 'admin';
         <h2 class="mb-0">Dashboard Monitoring PPPoE</h2>
         <div class="d-flex flex-wrap align-items-center gap-2">
             <span class="small text-muted">Login: <?= htmlspecialchars($authUser['username']) ?></span>
+            <span class="badge text-bg-<?= ($authUser['role'] ?? 'member') === 'superadmin' ? 'primary' : (($authUser['role'] ?? 'member') === 'tenant_admin' ? 'info' : 'secondary') ?>"><?= htmlspecialchars($authUser['role'] ?? 'member') ?></span>
             <span class="badge text-bg-success">Live</span>
             <select id="instanceSelect" class="form-select form-select-sm" style="min-width: 240px;">
                 <option value="">Loading MikroTik...</option>
             </select>
-            <button id="settingsButton" type="button" class="btn btn-sm btn-outline-dark">Settings</button>
-            <?php if ($isAdmin): ?>
+            <?php if (in_array($authUser['role'] ?? 'member', ['superadmin', 'tenant_admin'], true)): ?>
+                <button id="settingsButton" type="button" class="btn btn-sm btn-outline-dark">Settings</button>
+            <?php endif; ?>
+            <?php if ($isFullAccess): ?>
                 <button id="usersButton" type="button" class="btn btn-sm btn-outline-dark">Users</button>
                 <button id="accessLogsButton" type="button" class="btn btn-sm btn-outline-dark">Access Log</button>
             <?php endif; ?>
@@ -359,6 +362,7 @@ $isAdmin = ($authUser['role'] ?? 'member') === 'admin';
 
             <form id="instanceForm" class="row g-3 mb-4">
                 <input type="hidden" id="instanceId">
+                <input type="hidden" id="instanceTenant">
                 <div class="col-md-4">
                     <label for="instanceName" class="form-label">Name</label>
                     <input id="instanceName" class="form-control" required placeholder="ex: Router Kantor">
@@ -407,6 +411,7 @@ $isAdmin = ($authUser['role'] ?? 'member') === 'admin';
                     <thead>
                         <tr>
                             <th>Name</th>
+                            <th>Tenant</th>
                             <th>Host</th>
                             <th>Port</th>
                             <th>User</th>
@@ -415,7 +420,7 @@ $isAdmin = ($authUser['role'] ?? 'member') === 'admin';
                         </tr>
                     </thead>
                     <tbody id="instancesRows">
-                        <tr><td colspan="6" class="text-center text-muted py-4">Loading config...</td></tr>
+                        <tr><td colspan="7" class="text-center text-muted py-4">Loading config...</td></tr>
                     </tbody>
                 </table>
             </div>
@@ -423,7 +428,7 @@ $isAdmin = ($authUser['role'] ?? 'member') === 'admin';
     </div>
 </div>
 
-<?php if ($isAdmin): ?>
+<?php if ($isFullAccess): ?>
 <div id="usersPanel" class="users-panel" aria-hidden="true">
     <div class="users-dialog">
         <div class="d-flex justify-content-between align-items-center border-bottom px-4 py-3">
@@ -435,6 +440,7 @@ $isAdmin = ($authUser['role'] ?? 'member') === 'admin';
 
             <form id="userForm" class="row g-3 mb-4">
                 <input type="hidden" id="userId">
+                <input type="hidden" id="userTenant">
                 <div class="col-md-4">
                     <label for="userUsername" class="form-label">Username</label>
                     <input id="userUsername" class="form-control" required placeholder="ex: admin-monitoring">
@@ -450,7 +456,8 @@ $isAdmin = ($authUser['role'] ?? 'member') === 'admin';
                     <label for="userRole" class="form-label">Role</label>
                     <select id="userRole" class="form-select">
                         <option value="member">Member</option>
-                        <option value="admin">Admin</option>
+                        <option value="tenant_admin">Tenant Admin</option>
+                        <option value="superadmin">Superadmin</option>
                     </select>
                 </div>
                 <div class="col-md-2 d-flex align-items-end">
@@ -463,6 +470,10 @@ $isAdmin = ($authUser['role'] ?? 'member') === 'admin';
                     <button id="saveUserButton" type="submit" class="btn btn-primary w-100">Save</button>
                 </div>
                 <div class="col-12">
+                    <label class="form-label">Akses MikroTik</label>
+                    <div id="userPermissions" class="border rounded p-2 small"></div>
+                </div>
+                <div class="col-12">
                     <button id="resetUserFormButton" type="button" class="btn btn-sm btn-outline-secondary">New User</button>
                 </div>
             </form>
@@ -472,6 +483,7 @@ $isAdmin = ($authUser['role'] ?? 'member') === 'admin';
                     <thead>
                         <tr>
                             <th>Username</th>
+                            <th>Tenant</th>
                             <th>Role</th>
                             <th>Status</th>
                             <th>Last Login</th>
@@ -480,7 +492,7 @@ $isAdmin = ($authUser['role'] ?? 'member') === 'admin';
                         </tr>
                     </thead>
                     <tbody id="usersRows">
-                        <tr><td colspan="6" class="text-center text-muted py-4">Loading users...</td></tr>
+                        <tr><td colspan="7" class="text-center text-muted py-4">Loading users...</td></tr>
                     </tbody>
                 </table>
             </div>
@@ -489,7 +501,7 @@ $isAdmin = ($authUser['role'] ?? 'member') === 'admin';
 </div>
 <?php endif; ?>
 
-<?php if ($isAdmin): ?>
+<?php if ($isFullAccess): ?>
 <div id="accessLogsPanel" class="access-logs-panel" aria-hidden="true">
     <div class="access-logs-dialog">
         <div class="d-flex justify-content-between align-items-center border-bottom px-4 py-3">
@@ -552,7 +564,8 @@ $isAdmin = ($authUser['role'] ?? 'member') === 'admin';
 
 <script>
 const currentUserRole = <?= json_encode($authUser['role'] ?? 'member') ?>;
-const canManageUsers = currentUserRole === 'admin';
+const currentUserTenantId = <?= json_encode($authUser['tenant_id'] ?? null) ?>;
+const canManageUsers = ['superadmin', 'tenant_admin'].includes(currentUserRole);
 const statusBox = document.getElementById('connectionStatus');
 const statusDot = document.getElementById('statusDot');
 const statusText = document.getElementById('statusText');
@@ -601,6 +614,7 @@ const usersRows = document.getElementById('usersRows');
 const resetUserFormButton = document.getElementById('resetUserFormButton');
 const userPassword = document.getElementById('userPassword');
 const toggleUserPasswordButton = document.getElementById('toggleUserPasswordButton');
+const userPermissions = document.getElementById('userPermissions');
 const instanceForm = document.getElementById('instanceForm');
 const instancesRows = document.getElementById('instancesRows');
 const resetFormButton = document.getElementById('resetFormButton');
@@ -608,6 +622,7 @@ const refreshLogsButton = document.getElementById('refreshLogsButton');
 const accessLogRows = document.getElementById('accessLogRows');
 const instancePassword = document.getElementById('instancePassword');
 const toggleInstancePasswordButton = document.getElementById('toggleInstancePasswordButton');
+const userTenant = document.getElementById('userTenant');
 const installAppButton = document.getElementById('installAppButton');
 const installHelp = document.getElementById('installHelp');
 const installHelpText = document.getElementById('installHelpText');
@@ -615,6 +630,7 @@ const closeInstallHelpButton = document.getElementById('closeInstallHelpButton')
 
 let instances = [];
 let dashboardUsers = [];
+let tenants = [];
 let currentClients = [];
 let deferredInstallPrompt = null;
 let overviewTimer = null;
@@ -770,6 +786,22 @@ function selectedInstanceId() {
     return instanceSelect.value || '';
 }
 
+function selectedInstanceTenantId() {
+    return Number(currentUserTenantId || 0);
+}
+
+function renderTenantSelect(select, selectedId = '') {
+    if (!select) return;
+    if (!tenants.length) {
+        select.innerHTML = '<option value="">Default</option>';
+        return;
+    }
+
+    select.innerHTML = tenants.map((tenant) => `
+        <option value="${tenant.id}" ${String(tenant.id) === String(selectedId) ? 'selected' : ''}>${escapeHtml(tenant.name)}</option>
+    `).join('');
+}
+
 function renderInstanceSelect() {
     if (!instances.length) {
         instanceSelect.innerHTML = '<option value="">Belum ada MikroTik</option>';
@@ -781,6 +813,7 @@ function renderInstanceSelect() {
             ${escapeHtml(item.name)} (${escapeHtml(item.host)}:${item.port})
         </option>
     `).join('');
+    if (userTenant) userTenant.value = selectedInstanceTenantId();
 }
 
 function renderInstancesTable() {
@@ -795,6 +828,7 @@ function renderInstancesTable() {
                 <strong>${escapeHtml(item.name)}</strong>
                 ${item.is_default ? '<span class="badge text-bg-primary ms-1">Default</span>' : ''}
             </td>
+            <td>${escapeHtml(item.tenant_name || item.tenant_id || '-')}</td>
             <td>${escapeHtml(item.host)}</td>
             <td>${item.port}</td>
             <td>${escapeHtml(item.username)}</td>
@@ -838,7 +872,8 @@ function renderUsersTable() {
     usersRows.innerHTML = dashboardUsers.map((user) => `
         <tr>
             <td><strong>${escapeHtml(user.username)}</strong></td>
-            <td><span class="badge text-bg-${user.role === 'admin' ? 'primary' : 'secondary'}">${escapeHtml(user.role)}</span></td>
+            <td>${escapeHtml(user.tenant_name || '-')}</td>
+            <td><span class="badge text-bg-${user.role === 'superadmin' ? 'primary' : user.role === 'tenant_admin' ? 'info' : 'secondary'}">${escapeHtml(user.role)}</span></td>
             <td><span class="badge text-bg-${user.is_active ? 'success' : 'secondary'}">${user.is_active ? 'Active' : 'Inactive'}</span></td>
             <td>${escapeHtml(user.last_login_at || '-')}</td>
             <td>${escapeHtml(user.created_at || '-')}</td>
@@ -848,6 +883,41 @@ function renderUsersTable() {
             </td>
         </tr>
     `).join('');
+}
+
+function renderUserPermissions(selectedPermissions = []) {
+    if (!userPermissions) return;
+    if (!instances.length) {
+        userPermissions.innerHTML = '<div class="text-muted">Belum ada MikroTik instance.</div>';
+        return;
+    }
+
+    const byInstance = new Map((selectedPermissions || []).map((permission) => [String(permission.mikrotik_instance_id || permission.instance_id), permission]));
+    userPermissions.innerHTML = instances.map((item) => {
+        const permission = byInstance.get(String(item.id)) || {};
+        const canView = Boolean(permission.can_view || permission.can_manage);
+        const canManage = Boolean(permission.can_manage);
+        return `
+            <div class="d-flex flex-wrap align-items-center gap-3 border-bottom py-2">
+                <div class="fw-semibold flex-grow-1">${escapeHtml(item.name)} <span class="text-muted">${escapeHtml(item.host)}</span></div>
+                <label class="form-check-label"><input class="form-check-input me-1" type="checkbox" data-permission="view" data-instance-id="${item.id}" ${canView ? 'checked' : ''}> View</label>
+                <label class="form-check-label"><input class="form-check-input me-1" type="checkbox" data-permission="manage" data-instance-id="${item.id}" ${canManage ? 'checked' : ''}> Manage</label>
+            </div>
+        `;
+    }).join('');
+}
+
+function collectUserPermissions() {
+    if (!userPermissions) return [];
+    return instances.map((item) => {
+        const view = userPermissions.querySelector(`input[data-permission="view"][data-instance-id="${item.id}"]`);
+        const manage = userPermissions.querySelector(`input[data-permission="manage"][data-instance-id="${item.id}"]`);
+        return {
+            instance_id: item.id,
+            can_view: Boolean(view?.checked || manage?.checked),
+            can_manage: Boolean(manage?.checked),
+        };
+    });
 }
 
 async function apiFetch(url, options = {}) {
@@ -872,6 +942,7 @@ async function loadInstances() {
         instances = data.data || [];
         renderInstanceSelect();
         renderInstancesTable();
+        renderUserPermissions();
     } catch (error) {
         instances = [];
         instanceSelect.innerHTML = '<option value="">Database belum siap</option>';
@@ -900,7 +971,7 @@ async function loadDashboardUsers() {
         renderUsersTable();
     } catch (error) {
         dashboardUsers = [];
-        usersRows.innerHTML = `<tr><td colspan="5" class="text-danger py-4">${escapeHtml(error.message)}</td></tr>`;
+        usersRows.innerHTML = `<tr><td colspan="7" class="text-danger py-4">${escapeHtml(error.message)}</td></tr>`;
     }
 }
 
@@ -1044,6 +1115,8 @@ async function loadPppoeData(forceRefresh = false, silent = false) {
 
 function resetForm() {
     document.getElementById('instanceId').value = '';
+    const instanceTenantInput = document.getElementById('instanceTenant');
+    if (instanceTenantInput) instanceTenantInput.value = currentUserTenantId || '';
     document.getElementById('instanceName').value = '';
     document.getElementById('instanceHost').value = '';
     document.getElementById('instancePort').value = '8728';
@@ -1056,6 +1129,8 @@ function resetForm() {
 
 function fillForm(item) {
     document.getElementById('instanceId').value = item.id;
+    const instanceTenantInput = document.getElementById('instanceTenant');
+    if (instanceTenantInput) instanceTenantInput.value = item.tenant_id || currentUserTenantId || '';
     document.getElementById('instanceName').value = item.name;
     document.getElementById('instanceHost').value = item.host;
     document.getElementById('instancePort').value = item.port;
@@ -1067,6 +1142,7 @@ function fillForm(item) {
 
 function formPayload() {
     return {
+        tenant_id: Number(currentUserTenantId || document.getElementById('instanceTenant')?.value || 0),
         name: document.getElementById('instanceName').value,
         host: document.getElementById('instanceHost').value,
         port: Number(document.getElementById('instancePort').value || 8728),
@@ -1082,10 +1158,12 @@ function resetUserForm() {
     if (!userForm) return;
 
     document.getElementById('userId').value = '';
+    if (userTenant) userTenant.value = selectedInstanceTenantId();
     document.getElementById('userUsername').value = '';
     document.getElementById('userPassword').value = '';
     document.getElementById('userRole').value = 'member';
     document.getElementById('userActive').checked = true;
+    renderUserPermissions();
     clearUsersMessage();
 }
 
@@ -1093,19 +1171,34 @@ function fillUserForm(user) {
     if (!userForm) return;
 
     document.getElementById('userId').value = user.id;
+    if (userTenant) userTenant.value = user.tenant_id || selectedInstanceTenantId();
     document.getElementById('userUsername').value = user.username;
     document.getElementById('userPassword').value = '';
     document.getElementById('userRole').value = user.role;
     document.getElementById('userActive').checked = user.is_active;
+    renderUserPermissions(user.permissions || []);
 }
 
 function userFormPayload() {
     return {
+        tenant_id: Number(userTenant?.value || selectedInstanceTenantId() || 0),
         username: document.getElementById('userUsername').value,
         password: document.getElementById('userPassword').value,
         role: document.getElementById('userRole').value,
         is_active: document.getElementById('userActive').checked,
+        permissions: collectUserPermissions(),
     };
+}
+
+if (userPermissions) {
+    userPermissions.addEventListener('change', (event) => {
+        const checkbox = event.target.closest('input[type="checkbox"][data-permission]');
+        if (!checkbox) return;
+        if (checkbox.dataset.permission === 'manage' && checkbox.checked) {
+            const view = userPermissions.querySelector(`input[data-permission="view"][data-instance-id="${checkbox.dataset.instanceId}"]`);
+            if (view) view.checked = true;
+        }
+    });
 }
 
 function isStandalonePwa() {
@@ -1133,10 +1226,12 @@ function showInstallHelp() {
     installHelp.classList.add('show');
 }
 
-settingsButton.addEventListener('click', () => {
-    settingsPanel.classList.add('open');
-    settingsPanel.setAttribute('aria-hidden', 'false');
-});
+if (settingsButton) {
+    settingsButton.addEventListener('click', () => {
+        settingsPanel.classList.add('open');
+        settingsPanel.setAttribute('aria-hidden', 'false');
+    });
+}
 
 if (usersButton) {
     usersButton.addEventListener('click', () => {
@@ -1294,23 +1389,25 @@ if (isMobileDevice() && !isStandalonePwa() && sessionStorage.getItem('installHel
     window.setTimeout(showInstallHelp, 1200);
 }
 
-instanceForm.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    const id = document.getElementById('instanceId').value;
-    const method = id ? 'PUT' : 'POST';
-    const url = id ? `api.php?resource=mikrotik_instances&id=${encodeURIComponent(id)}` : 'api.php?resource=mikrotik_instances';
+if (instanceForm && ['superadmin', 'tenant_admin'].includes(currentUserRole)) {
+    instanceForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const id = document.getElementById('instanceId').value;
+        const method = id ? 'PUT' : 'POST';
+        const url = id ? `api.php?resource=mikrotik_instances&id=${encodeURIComponent(id)}` : 'api.php?resource=mikrotik_instances';
 
-    try {
-        await apiFetch(url, { method, body: JSON.stringify(formPayload()) });
-        setSettingsMessage('success', 'Config MikroTik tersimpan.');
-        resetForm();
-        await loadInstances();
-        await loadAccessLogs();
-        await loadPppoeData();
-    } catch (error) {
-        setSettingsMessage('danger', error.message);
-    }
-});
+        try {
+            await apiFetch(url, { method, body: JSON.stringify(formPayload()) });
+            setSettingsMessage('success', 'Config MikroTik tersimpan.');
+            resetForm();
+            await loadInstances();
+            await loadAccessLogs();
+            await loadPppoeData();
+        } catch (error) {
+            setSettingsMessage('danger', error.message);
+        }
+    });
+}
 
 if (userForm) {
     userForm.addEventListener('submit', async (event) => {
@@ -1321,8 +1418,8 @@ if (userForm) {
 
         try {
             await apiFetch(url, { method, body: JSON.stringify(userFormPayload()) });
-            setUsersMessage('success', 'User tersimpan.');
             resetUserForm();
+            setUsersMessage('success', 'User tersimpan.');
             await loadDashboardUsers();
             await loadAccessLogs();
         } catch (error) {

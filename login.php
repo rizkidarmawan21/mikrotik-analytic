@@ -21,7 +21,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } else {
         try {
             $pdo = db();
-            $stmt = $pdo->prepare('SELECT * FROM dashboard_users WHERE username = :username AND is_active = true');
+            $hasTenants = (bool) $pdo->query("SELECT to_regclass('public.tenants') IS NOT NULL")->fetchColumn();
+            $sql = $hasTenants
+                ? 'SELECT u.*, t.name AS tenant_name
+                   FROM dashboard_users u
+                   LEFT JOIN tenants t ON t.id = u.tenant_id
+                   WHERE u.username = :username AND u.is_active = true'
+                : 'SELECT * FROM dashboard_users WHERE username = :username AND is_active = true';
+            $stmt = $pdo->prepare($sql);
             $stmt->execute([':username' => $username]);
             $user = $stmt->fetch();
 
@@ -33,13 +40,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'id' => (int) $user['id'],
                     'username' => $user['username'],
                 ]);
-                header('Location: index.php');
+                header('Location: ' . (isSuperadmin($user) ? '/superadmin/index.php' : 'index.php'));
                 exit;
             }
 
             $error = 'Username atau password salah.';
             logAccess('login_failed', ['username' => $username, 'reason' => 'invalid_credentials']);
         } catch (Throwable $exception) {
+            error_log('login failed: ' . $exception->getMessage());
             $error = 'Login gagal. Database belum siap.';
             logAccess('login_failed', ['username' => $username, 'reason' => 'database_error']);
         }
