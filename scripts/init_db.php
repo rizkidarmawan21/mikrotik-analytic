@@ -3,13 +3,37 @@
 require_once __DIR__ . '/../database.php';
 
 $pdo = db();
+
+// Create migration tracking table if not exists
+$pdo->exec("CREATE TABLE IF NOT EXISTS migrations (
+    id BIGSERIAL PRIMARY KEY,
+    migration VARCHAR(255) NOT NULL UNIQUE,
+    ran_at TIMESTAMP NOT NULL DEFAULT NOW()
+)");
+
+// Get already applied migrations
+$applied = $pdo->query("SELECT migration FROM migrations ORDER BY id")->fetchAll(PDO::FETCH_COLUMN);
+
 $migrations = glob(__DIR__ . '/../migrations/*.sql');
 sort($migrations);
 
 foreach ($migrations as $migrationPath) {
+    $name = basename($migrationPath);
+
+    if (in_array($name, $applied, true)) {
+        continue; // Already applied
+    }
+
     $pdo->exec(file_get_contents($migrationPath));
+
+    // Record the migration
+    $stmt = $pdo->prepare('INSERT INTO migrations (migration) VALUES (:name)');
+    $stmt->execute([':name' => $name]);
+
+    echo "Applied: {$name}\n";
 }
 
+// Create/update admin user
 $adminUsername = envValue('DASHBOARD_ADMIN_USERNAME', '');
 $adminPassword = envValue('DASHBOARD_ADMIN_PASSWORD', '');
 $userCount = (int) $pdo->query('SELECT COUNT(*) FROM dashboard_users')->fetchColumn();
@@ -40,6 +64,7 @@ if ($adminUsername !== '' && $adminPassword !== '') {
             ':role' => 'superadmin',
             ':tenant_id' => $defaultTenantId,
         ]);
+        echo "Created admin user: {$adminUsername}\n";
     } else {
         $update = $pdo->prepare(
             'UPDATE dashboard_users
@@ -52,6 +77,7 @@ if ($adminUsername !== '' && $adminPassword !== '') {
             ':role' => 'superadmin',
             ':tenant_id' => $defaultTenantId,
         ]);
+        echo "Updated admin user: {$adminUsername}\n";
     }
 }
 
