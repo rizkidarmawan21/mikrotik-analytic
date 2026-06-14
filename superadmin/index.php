@@ -18,11 +18,14 @@ logAccess('superadmin_view', [], $authUser);
 <body class="bg-light">
 <div class="container py-4">
   <div class="d-flex justify-content-between align-items-center mb-4">
-    <div>
-      <h1 class="h3 mb-1">Tenant Management</h1>
-      <div class="text-muted">Login: <?= htmlspecialchars($authUser['username']) ?></div>
-    </div>
+  <div>
+    <h1 class="h3 mb-1">Tenant Management</h1>
+    <div class="text-muted">Login: <?= htmlspecialchars($authUser['username']) ?></div>
+  </div>
+  <div class="d-flex gap-2">
+    <a class="btn btn-outline-primary" href="/index.php">Dashboard</a>
     <a class="btn btn-outline-secondary" href="/logout.php">Logout</a>
+  </div>
   </div>
   <div class="card shadow-sm mb-4">
     <div class="card-body">
